@@ -2,14 +2,21 @@ export(QRNLMM)
 export(group.plot)
 export(group.lines)
 export(group.points)
-import(tcltk)
-importFrom(ald,dALD)
-importFrom(ald,rALD)
-importFrom(lqr,Egig)
-importFrom(mvtnorm,rmvnorm)
-importFrom(mvtnorm,dmvnorm)
-importFrom(quantreg,rq)
-importFrom(psych,tr)
-importFrom(graphics, abline, plot, axis, polygon, lines,
-           title, matplot, matlines, matpoints, par)
-importFrom(stats, optim, qnorm, pnorm, smooth.spline, plot.ts, runif)
+
+S3method(predict, QRNLMM)
+S3method(AIC, QRNLMM)
+S3method(BIC, QRNLMM)
+S3method(extractAIC, QRNLMM)
+S3method(logLik, QRNLMM)
+S3method(nobs, QRNLMM)
+
+importFrom(ald, dALD)
+importFrom(lqr, Egig)
+importFrom(mvtnorm, rmvnorm)
+importFrom(mvtnorm, dmvnorm)
+importFrom("graphics", "abline", "axis", "lines", "matlines", "matplot",
+           "matpoints", "par", "plot", "polygon", "title")
+importFrom("stats", "AIC", "BIC", "deriv", "extractAIC", "logLik", "nobs",
+           "optim", "plot.ts", "pnorm", "qnorm", "quantile", "runif",
+           "smooth.spline")
+importFrom("utils", "head", "setTxtProgressBar", "txtProgressBar")

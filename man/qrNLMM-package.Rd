@@ -2,42 +2,38 @@
 \alias{qrNLMM-package}
 \docType{package}
 \title{
-Package for Quantile Regression for Linear Mixed-Effects Model
+Quantile Regression for Nonlinear Mixed-Effects Models
 }
 \description{
-This package contains a principal function that performs a quantile regression for a Nonlinear Mixed-Effects Model using the Stochastic-Approximation of the EM Algorithm (SAEM) for an unique or a set of quantiles.
-
-Exploiting the nice hierarchical representation of the ALD, our classical approach follows the Stochastic Approximation of the EM(SAEM) algorithm for deriving exact maximum likelihood estimates of the fixed-effects and variance components.
+Performs quantile regression for nonlinear mixed-effects models using the
+Stochastic Approximation of the EM (SAEM) algorithm for a single quantile or a
+set of quantiles via the asymmetric Laplace distribution (ALD). Also provides
+prediction and graphical summaries for assessing convergence and model fit.
 }
-\details{
-\tabular{ll}{
-Package: \tab qrNLMM\cr
-Type: \tab Package\cr
-Version: \tab 1.0\cr
-Date: \tab 2015-01-30\cr
-License: \tab What license is it under?\cr
-}
-}
-\author{Christian E. Galarza <\email{cgalarza88@gmail.com}> and 
-Victor H. Lachos <\email{hlachos@ime.unicamp.br}>
+\author{
+Christian E. Galarza <\email{cgalarza88@gmail.com}> and
+Victor H. Lachos <\email{hlachos@uconn.edu}>
 
 Maintainer: Christian E. Galarza <\email{cgalarza88@gmail.com}>
 }
 \references{
-Galarza, C.E., Castro, L.M., Louzada, F. et al. (2020) Quantile regression for nonlinear mixed effects models: a likelihood based perspective. Stat Papers 61, 1281-1307.
+Galarza, C. E., Castro, L. M., Louzada, F. & Lachos, V. H. (2020). Quantile
+regression for nonlinear mixed effects models: a likelihood based perspective.
+\emph{Statistical Papers}, 61, 1281--1307.
 \doi{10.1007/s00362-018-0988-y}
 
-Yu, K. & Moyeed, R. (2001). Bayesian quantile regression. Statistics & Probability Letters, 54(4), 437-447.
-
-Yu, K., & Zhang, J. (2005). A three-parameter asymmetric Laplace distribution and its extension. Communications in Statistics-Theory and Methods, 34(9-10), 1867-1879.
+Delyon, B., Lavielle, M. & Moulines, E. (1999). Convergence of a stochastic
+approximation version of the EM algorithm. \emph{Annals of Statistics}, 27(1),
+94--128.
 }
-
-\keyword{package}
-\keyword{quantile}
-\keyword{ALD}
-\seealso{\code{\link{Soybean}}, \code{\link{HIV}}, \code{\link{QRNLMM}},
-\code{\link[lqr]{lqr}}, \code{\link[qrLMM]{QRLMM}}, \code{\link{group.plots}}
+\seealso{
+\code{\link{QRNLMM}}, \code{\link{QRNLMM-methods}}, \code{\link{predict.QRNLMM}},
+\code{\link{Soybean}}, \code{\link{HIV}}, \code{\link{group.plots}}
 }
 \examples{
-#See examples for the QRNLMM function linked above.
+# See examples for QRNLMM and predict.QRNLMM linked above.
 }
+\keyword{package}
+\keyword{quantile}
+\keyword{nonlinear mixed models}
+\keyword{ALD}

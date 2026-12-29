@@ -9,7 +9,7 @@ Performs a quantile regression for a NLMEM using the Stochastic-Approximation of
 }
 \usage{
 QRNLMM(y,x,groups,initial,exprNL,covar=NA,p=0.5,precision=0.0001,MaxIter=500,
-       M=20,cp=0.25,beta=NA,sigma=NA,Psi=NA,show.convergence=TRUE,CI=95)
+       M=20,cp=0.25,beta=NA,sigma=NA,Psi=NA,show.convergence=TRUE,CI=95,verbose=TRUE)
 }
 %- maybe also 'usage' for other objects documented here.
 \arguments{
@@ -62,14 +62,16 @@ if \code{TRUE}, it will show a graphical summary for the convergence of the esti
   \item{CI}{
 Confidence to be used for the Confidence Interval when a grid of quantiles is provided. Default=95.
 }
-
+  \item{verbose}{
+if \code{TRUE}, an output summary is printed.
+}
 }
 \details{
 This algorithm performs the SAEM algorithm proposed by Delyon et al. (1999), a stochastic version of the usual EM Algorithm deriving exact maximum likelihood estimates of the fixed-effects and variance components. Covariates are allowed, the longitudinal (repeated measures) coded \code{x} and a set of covariates \code{covar}.
  
-\eqn{About initial values:} Estimation for fixed effects parameters envolves a Newton-Raphson step. In adition, NL models are highly sensitive to initial values. So, we suggest to set of intial values quite good, this based in the parameter interpretation of the proposed NL function.
+\strong{About initial values:} Estimation for fixed-effects parameters involves a Newton-Raphson step. In addition, nonlinear models are highly sensitive to initial values, so we suggest supplying well-chosen initial values based on the parameter interpretation of the proposed nonlinear function.
 
-\eqn{About the nonlinear expression:} For the NL expression \code{exprNL} just the variables \code{x}, \code{covar}, \code{fixed} and \code{random} can be defined. Both \code{x} and \code{covar} represent the covariates defined above. The fixed effects must be declared as \code{fixed[1]}, \code{fixed[2]},..., \code{fixed[d]} representing the first, second and \eqn{d}th fixed effect. Exactly the same for the random effects and covariates where the term \code{fixed} should be replace for \code{random} and \code{covar} respectively.
+\strong{About the nonlinear expression:} For the nonlinear expression \code{exprNL}, only the variables \code{x}, \code{covar}, \code{fixed}, and \code{random} can be defined. Both \code{x} and \code{covar} represent the covariates defined above. The fixed effects must be declared as \code{fixed[1]}, \code{fixed[2]}, ..., \code{fixed[d]} representing the first, second, and \eqn{d}-th fixed effect. Exactly the same convention applies to \code{random} and \code{covar}.
 
 For instance, if we use the exponential nonlinear function with two parameters, each parameter represented by a fixed and a random effect, this will be defined by
 
@@ -101,20 +103,21 @@ fixed[4]*covar[2]+random[2])*x))}.
 Note that the mathematical function \code{exp} was used. For derivating the \code{deriv} R function recognizes in the \code{exprNL} expression the arithmetic operators +, -, *, / and ^, and the single-variable functions \code{exp}, \code{log}, \code{sin}, \code{cos}, \code{tan}, \code{sinh}, \code{cosh}, \code{sqrt}, \code{pnorm}, \code{dnorm}, \code{asin}, \code{acos}, \code{atan}, \code{gamma}, \code{lgamma}, \code{digamma} and \code{trigamma}, as well as \code{psigamma} for one or two arguments (but derivative only with respect to the first).
 
 
-\eqn{General details:} When a grid of quantiles is provided, a graphical summary with point estimates and Confidence Intervals for model parameters is shown and also a graphical summary for the convergence of these estimates (for each quantile), if \code{show.convergence=TRUE}.
+\strong{General details:} When a grid of quantiles is provided, a graphical summary with point estimates and confidence intervals for model parameters is shown, along with convergence plots for each quantile when \code{show.convergence = TRUE}.
 
-If the convergence graphical summary shows that convergence has not be attained, it's suggested to increase the total number of iterations \code{MaxIter}.
+If the convergence graphical summary shows that convergence has not been attained, consider increasing the total number of iterations \code{MaxIter}.
 
-About the cut point parameter \code{cp}, a number between 0 and 1 \eqn{(0 \le cp \le 1)} will assure an initial convergence in distribution to a solution neighborhood for the first \code{cp}*\code{MaxIter} iterations and an almost sure convergence for the rest of the iterations. If you do not know how SAEM algorithm works, these parameters SHOULD NOT be changed.
+About the cut point parameter \code{cp}, a number between 0 and 1 \eqn{(0 \le cp \le 1)} assures an initial convergence in distribution to a solution neighborhood for the first \code{cp}*\code{MaxIter} iterations and almost sure convergence for the rest of the iterations. If you do not know how the SAEM algorithm works, this parameter SHOULD NOT be changed.
 
-This program uses progress bars that will close when the algorithm ends. They must not be closed before, if not, the algorithm will stop.
+This function displays a text-based progress bar in the R console during the SAEM iterations when \code{verbose = TRUE}.
 }
 \value{
 The function returns a list with two objects
 \item{conv}{A two elements list with the matrices \code{teta} and \code{se} containing the point estimates and standard error estimate for all parameters along all iterations.}
 
-The second element of the list is \code{res}, a list of 12 elements detailed as
+The second element of the list is \code{res}, a list of 13 elements detailed as
 
+\item{p}{quantile(s) fitted.}
 \item{iter}{number of iterations.}
 \item{criteria}{attained criteria value.}
 \item{nlmodel}{the proposed nonlinear function.}
@@ -131,23 +134,30 @@ The second element of the list is \code{res}, a list of 12 elements detailed as
 \item{fitted.values}{vector containing the fitted values}
 \item{residuals}{vector containing the residuals.}
 \item{time}{processing time.}
+\item{nobs}{total number of observations.}
+\item{npar}{total number of model parameters.}
+
+Standard S3 methods \code{\link{predict.QRNLMM}}, \code{\link{logLik.QRNLMM}},
+\code{\link{AIC.QRNLMM}}, \code{\link{BIC.QRNLMM}},
+\code{\link{extractAIC.QRNLMM}}, and \code{\link{nobs.QRNLMM}} are available
+for fitted objects.
 }
 \references{
-Galarza, C.E., Castro, L.M., Louzada, F. et al. (2020) Quantile regression for nonlinear mixed effects models: a likelihood based perspective. Stat Papers 61, 1281-1307.
+Galarza, C.E., Castro, L.M., Louzada, F. & Lachos, V. (2020) Quantile regression for nonlinear mixed effects models: a likelihood based perspective. Stat Papers 61, 1281-1307.
 \doi{10.1007/s00362-018-0988-y}
 
 Delyon, B., Lavielle, M. & Moulines, E. (1999). Convergence of a stochastic approximation version of the EM algorithm. Annals of Statistics, pages 94-128.
 }
 \author{
-Christian E. Galarza <\email{cgalarza88@gmail.com}> and 
-Victor H. Lachos <\email{hlachos@ime.unicamp.br}>
+Christian E. Galarza <\email{chedgala@espol.edu.ec}> and 
+Victor H. Lachos <\email{hlachos@uconn.edu}>
 }
 \note{
 If a grid of quantiles was provided, the result is a list of the same dimension where each element corresponds to each quantile as detailed above.
 }
 
 \seealso{
-\code{\link{Soybean}}, \code{\link{HIV}}, \code{\link[lqr]{lqr}}, \code{\link[qrLMM]{QRLMM}}, \code{\link{group.plots}}
+\code{\link{QRNLMM-methods}}, \code{\link{predict.QRNLMM}}, \code{\link{Soybean}}, \code{\link{HIV}}, \code{\link[lqr]{lqr}}, \code{\link{group.plots}}
 }
 \examples{
 \dontrun{
@@ -177,57 +187,69 @@ median_reg = QRNLMM(y,x,Plot,initial,exprNL)
 
 fxd     = median_reg$res$beta
 nlmodel = median_reg$res$nlmodel
+weights = median_reg$res$weights
 seqc    = seq(min(x),max(x),length.out = 500)
 
 group.plot(x = Time,y = weight,groups = Plot,type="l",
            main="Soybean profiles",xlab="time (days)",
            ylab="mean leaf weight (gr)",col="gray")
 
-for(i in 1:48)
-{
+for(i in 1:nlevels(Plot)){
   lines(seqc,nlmodel(x = seqc,fixed = fxd,random = weights[i,]),lty=2)
 }
 
-lines(seqc,nlmodel(x = seqc,fixed = fxd,random = rep(0,3)),
-      lwd=3,col="red")          
+# median population curve
+lines(seqc,nlmodel(x = seqc,fixed = fxd,random = rep(0,ncol(weights))),
+      lwd=3,col="blue")         
 
 #########################################
 #A model for compairing the two genotypes
 
 y     = weight          #response
 x     = Time            #time
-covar = c(Variety)-1    #factor genotype (0=Forrest, 1=Plan Introduction)
+covar = as.numeric(Variety)-1    #factor genotype (0=Forrest, 1=Plan Introduction)
 
-#Expression for the three parameter logistic curve with a covariate
-
+#Expression for the three parameter logistic curve with a covariate in the asymp growth
 exprNL = expression((fixed[1]+(fixed[4]*covar[1])+random[1])/
-                    (1 + exp(((fixed[2]+random[2])- x)/(fixed[3]+random[3]))))
+                      (1 + exp(((fixed[2]+random[2])- x)/(fixed[3]+random[3]))))
 
 #Initial values for fixed effects
 initial = c(max(y),0.6*max(y),0.73*max(y),3)
 
-# A quantile regression for the three quartiles
-box_reg = QRNLMM(y,x,Plot,initial,exprNL,covar,p=c(0.25,0.50,0.75))
+# A quantile regression for the three quartiles (just 200 iterations)
+box_reg = QRNLMM(y,x,Plot,initial,exprNL,covar,p=c(0.25,0.50,0.75),MaxIter = 200)
 
-#Assing the fit for the median (second quartile)
-
-fxd     = box_reg[[2]]$res$beta
-nlmodel = box_reg[[2]]$res$nlmodel
+# Assing the fit for the first quartile Q1 curve
+fxd_q1    = box_reg[[1]]$res$beta
+fxd_q2    = box_reg[[2]]$res$beta #median
+fxd_q3    = box_reg[[3]]$res$beta
+nlmodel = box_reg[[1]]$res$nlmodel
 seqc    = seq(min(x),max(x),length.out = 500)
 
-group.plot(x = Time[Variety=="P"],y = weight[Variety=="P"],
-             groups = Plot[Variety=="P"],type="l",col="light blue",
-             main="Soybean profiles by genotype",xlab="time (days)",
-             ylab="mean leaf weight (gr)")
-             
-group.lines(x = Time[Variety=="F"],y = weight[Variety=="F"],
-              groups = Plot[Variety=="F"],col="gray")
-             
-lines(seqc,nlmodel(x = seqc,fixed = fxd,random = rep(0,3),covar=1),
-      lwd=2,col="blue")
 
-lines(seqc,nlmodel(x = seqc,fixed = fxd,random = rep(0,3),covar=0),
-      lwd=2,col="black")
+group.plot(x = Time[Variety=="P"],y = weight[Variety=="P"],
+           groups = Plot[Variety=="P"],type="l",col="lightblue",
+           main="Soybean profiles by genotype",xlab="time (days)",
+           ylab="mean leaf weight (gr)")
+
+group.lines(x = Time[Variety=="F"],y = weight[Variety=="F"],
+            groups = Plot[Variety=="F"],col="gray")
+
+# Add the three quantile lines
+lines(seqc,nlmodel(x = seqc, fixed = fxd_q1, random = rep(0, 3), covar = 1),
+      lwd = 2, col = "blue", lty = "dashed") # Q1, dashed
+lines(seqc, nlmodel(x = seqc, fixed = fxd_q2, random = rep(0, 3), covar = 1),
+      lwd = 2, col = "blue")             # Median, solid
+lines(seqc, nlmodel(x = seqc, fixed = fxd_q3, random = rep(0, 3), covar = 1),
+      lwd = 2, col = "blue", lty = "dashed") # Q3, dashed
+
+lines(seqc,nlmodel(x = seqc,fixed = fxd_q1,random = rep(0,3),covar=0),
+      lwd=2,col="black",lty="dashed") #q1
+lines(seqc,nlmodel(x = seqc,fixed = fxd_q2,random = rep(0,3),covar=0),
+      lwd=2,col="black")             # Median
+lines(seqc,nlmodel(x = seqc,fixed = fxd_q3,random = rep(0,3),covar=0),
+      lwd=2,col="black",lty="dashed") #q3
+
 
 #########################################
 #A simple output example

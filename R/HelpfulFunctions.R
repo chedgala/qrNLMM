@@ -1,263 +1,261 @@
-##########################################################################################
-#PAUSE BETWEEN PLOTS
-##########################################################################################
+####################################################################
+# AUXILIARY FUNCTIONS FOR QRNLMM
+####################################################################
 
-readkey <- function()
-{
-  cat ("Press [enter] to continue")
-  line <- readline()
+minbeta <- function(y, x, fixed, covar, p, q, nlmodel) {
+  dif <- y - nlmodel(x, fixed, rep(0, q), covar)
+  sum(p * dif[dif > 0]) - sum((1 - p) * dif[dif < 0])
 }
 
 ####################################################################
+# b_i | y_i DENSITY (proportional)
 ####################################################################
 
-minbeta = function(y,x,fixed,covar,p,q,nlmodel)
-{
-  dif = y - nlmodel(x,fixed,rep(0,q),covar)
-  return((sum(p*dif[dif>0]) - sum((1-p)*dif[dif<0])))
-}
-
-#######################################################################################
-#######################################################################################
-
-densbiv=function(j,bi,beta,sigmae,D,p,y1,x1,cov1,q=q,nj=nj,nlmodel=nlmodel)
-{
-  bi = matrix(bi,nrow = q,ncol = 1)
-  dprod = 1
-  for(k in 1:nj[j])
-  {
-    dprod = dprod * (dALD(y=y1[k],mu=nlmodel(x1[k],beta,bi,cov1[k,]),sigma=sigmae,p=p))
+densbiv <- function(j, bi, beta, sigmae, D, p, y1, x1, cov1, q = q, nj = nj, nlmodel = nlmodel) {
+  bi <- matrix(bi, nrow = q, ncol = 1L)
+  dprod <- 1
+  for (k in seq_len(nj[j])) {
+    mu_k <- if (is.null(cov1)) {
+      nlmodel(x1[k], beta, bi)
+    } else {
+      nlmodel(x1[k], beta, bi, cov1[k, ])
+    }
+    dprod <- dprod * dALD(y = y1[k], mu = mu_k, sigma = sigmae, p = p)
   }
-  dens=as.numeric(dprod*dmvnorm(x=as.numeric(bi),mean=matrix(rep(0,q),q,1),sigma=D))
-  return(dens)
+  as.numeric(dprod * dmvnorm(x = as.numeric(bi), mean = rep(0, q), sigma = as.matrix(D)))
+}
+
+densbiv3 <- function(j, bi, beta, sigmae, D, p, y1, x1, cov1, q = q, nj = nj, nlmodel = nlmodel) {
+  bi <- matrix(bi, nrow = q, ncol = 1L)
+  dprod <- 1
+  for (k in seq_len(nj[j])) {
+    mu_k <- if (is.null(cov1)) {
+      nlmodel(x1[k], beta, bi)
+    } else {
+      nlmodel(x1[k], beta, bi, cov1[k, , drop = FALSE])
+    }
+    dprod <- dprod * dALD(y = y1[k], mu = mu_k, sigma = sigmae, p = p)
+  }
+  as.numeric(dprod * dmvnorm(x = as.numeric(bi), mean = rep(0, q), sigma = as.matrix(D)))
 }
 
 ####################################################################
+# METROPOLIS-HASTINGS SAMPLERS FOR b_i | y_i
 ####################################################################
 
-MHbi2 = function(j,M,y1,x1,cov1,bi,bibi,d,q,p,nj,beta=beta,sigmae=sigmae,D=D,nlmodel=nlmodel)
-{  
-  E_bi = bi
-  V_bi = bibi - E_bi%*%t(E_bi)
-  GEN = matrix(NA,nrow=q,ncol=(M+1))
-  count = 1
-  GEN[,1]=rmvnorm(n = 1,mean = E_bi,sigma=V_bi)
-  
-  while(count <= M)
-  {
-    cand = rmvnorm(n=1,mean=as.vector(GEN[,count]),sigma=V_bi)
-    
-    c1 = densbiv(j=j,bi=cand,beta=beta,sigmae=sigmae,D=D,p=p,y1,x1,cov1,q,nj,nlmodel=nlmodel)*dmvnorm(x=GEN[,count],mean=as.vector(cand),sigma=V_bi)
-    c2 = densbiv(j=j,bi=GEN[,count],beta=beta,sigmae=sigmae,D=D,p=p,y1,x1,cov1,q,nj,nlmodel=nlmodel)*dmvnorm(x=as.vector(cand),mean=as.vector(GEN[,count]),sigma=V_bi)
-    alfa = c1/c2
-    
-    if(is.nan(alfa)+0==1) {alfa=0.0001}
-    if (runif(1) < min(alfa, 1))
-    {
-      count = count + 1
-      GEN[,count] = cand
+MHbi3 <- function(j, M, y1, x1, cov1, bi, bibi, d, q, p, nj,
+                  beta = beta, sigmae = sigmae, D = D, nlmodel = nlmodel) {
+  E_bi <- as.numeric(bi)
+  V_bi <- as.matrix(bibi) - E_bi %*% t(E_bi)
+  V_bi <- (V_bi + t(V_bi)) / 2
+  GEN <- matrix(NA_real_, nrow = q, ncol = (M + 1L))
+  count <- 1L
+  GEN[, 1L] <- rmvnorm(n = 1L, mean = E_bi, sigma = V_bi)
+
+  while (count <= M) {
+    cand <- rmvnorm(n = 1L, mean = as.vector(GEN[, count]), sigma = V_bi)
+    c1 <- densbiv3(j = j, bi = cand, beta = beta, sigmae = sigmae, D = D, p = p,
+                   y1 = y1, x1 = x1, cov1 = cov1, q = q, nj = nj, nlmodel = nlmodel) *
+      dmvnorm(x = GEN[, count], mean = as.vector(cand), sigma = V_bi)
+    c2 <- densbiv3(j = j, bi = GEN[, count], beta = beta, sigmae = sigmae, D = D, p = p,
+                   y1 = y1, x1 = x1, cov1 = cov1, q = q, nj = nj, nlmodel = nlmodel) *
+      dmvnorm(x = as.vector(cand), mean = as.vector(GEN[, count]), sigma = V_bi)
+    alfa <- c1 / c2
+
+    if (is.nan(alfa)) alfa <- 0.0001
+    if (runif(1L) < min(alfa, 1)) {
+      count <- count + 1L
+      GEN[, count] <- cand
     }
   }
-  return(GEN[,2:(M+1)])
+  GEN[, 2L:(M + 1L), drop = FALSE]
 }
 
-####################################################################
-####################################################################
+MHbi2 <- function(j, M, y1, x1, cov1, bi, bibi, d, q, p, nj,
+                  beta = beta, sigmae = sigmae, D = D, nlmodel = nlmodel) {
+  E_bi <- as.numeric(bi)
+  V_bi <- as.matrix(bibi) - E_bi %*% t(E_bi)
+  V_bi <- (V_bi + t(V_bi)) / 2
+  GEN <- matrix(NA_real_, nrow = q, ncol = (M + 1L))
+  count <- 1L
+  GEN[, 1L] <- rmvnorm(n = 1L, mean = E_bi, sigma = V_bi)
 
-MElim = function(q)
-{
-  Dtest = matrix(data = 0,ncol = q,nrow = q)
-  Dtest[upper.tri(Dtest, diag = T)]=1
-  vDtest = as.vector(Dtest)
-  Elim = matrix(data = 0,nrow = (q*(1+q)/2),ncol = q^2)
-  count=1
-  for(i in 1:q^2)
-  {
-    if(vDtest[i]==1)
-    {
-      Elim[count,i]=1
-      count = count +1
+  while (count <= M) {
+    cand <- rmvnorm(n = 1L, mean = as.vector(GEN[, count]), sigma = V_bi)
+    c1 <- densbiv(j = j, bi = cand, beta = beta, sigmae = sigmae, D = D, p = p,
+                  y1 = y1, x1 = x1, cov1 = cov1, q = q, nj = nj, nlmodel = nlmodel) *
+      dmvnorm(x = GEN[, count], mean = as.vector(cand), sigma = V_bi)
+    c2 <- densbiv(j = j, bi = GEN[, count], beta = beta, sigmae = sigmae, D = D, p = p,
+                  y1 = y1, x1 = x1, cov1 = cov1, q = q, nj = nj, nlmodel = nlmodel) *
+      dmvnorm(x = as.vector(cand), mean = as.vector(GEN[, count]), sigma = V_bi)
+    alfa <- c1 / c2
+
+    if (is.nan(alfa)) alfa <- 0.0001
+    if (runif(1L) < min(alfa, 1)) {
+      count <- count + 1L
+      GEN[, count] <- cand
     }
   }
-  return(Elim)
+  GEN[, 2L:(M + 1L), drop = FALSE]
 }
 
 ####################################################################
+# ELIMINATION MATRIX (Transforms vec(A) into vech(A))
 ####################################################################
 
+MElim <- function(q) {
+  Dtest <- matrix(data = 0, ncol = q, nrow = q)
+  Dtest[upper.tri(Dtest, diag = TRUE)] <- 1
+  vDtest <- as.vector(Dtest)
+  Elim <- matrix(data = 0, nrow = (q * (1L + q)) %/% 2L, ncol = q^2)
+  count <- 1L
+  for (i in seq_len(q^2)) {
+    if (vDtest[i] == 1) {
+      Elim[count, i] <- 1
+      count <- count + 1L
+    }
+  }
+  Elim
+}
+
 ####################################################################
+# ESTIMATED MARGINAL LOG-LIKELIHOOD (Log-space Importance Sampling)
 ####################################################################
 
-logveroIS = function(beta,sigmae,D,y,x,covar,nj,bi,bibi,MIS,n,d,q,p,n.covar,nlmodel=nlmodel)
-{
-  logvero = 0
-  bi = matrix(data = bi,nrow = n,ncol = q)
-  
-  for(j in 1:n)
-  {
-    y1  = y[(sum(nj[1:j-1])+1):(sum(nj[1:j]))]#APPROVED
-    x1  = matrix(x[(sum(nj[1:j-1])+1):(sum(nj[1:j])),],ncol=1)#APPROVED
-    if(n.covar>0){cov1 = matrix(covar[(sum(nj[1:j-1])+1):(sum(nj[1:j])),],ncol=n.covar)}
-    
-    if(q==1){bibij=bibi[j]}else{bibij=bibi[j,,]}
-    
-    E_bi = bi[j,]
-    V_bi = bibij - E_bi%*%t(E_bi)
-    Bgen = rmvnorm(n = MIS,mean = E_bi,sigma=matrix(V_bi,q,q))
-    sum = 0
-    
-    for(l in 1:MIS)
-    {
-      multden = 1
-      for(k in 1:nj[j])
-      {
-        multden = multden * (dALD(y=y1[k],mu=nlmodel(x1[k],beta,Bgen[l,],cov1[k,]),sigma=sigmae,p=p))
+logveroIS <- function(beta, sigmae, D, y, x, covar, nj, bi, bibi, MIS,
+                      n, d, q, p, n.covar, nlmodel = nlmodel) {
+  logvero <- 0
+  bi <- matrix(data = bi, nrow = n, ncol = q)
+  D <- as.matrix(D)
+  log_c <- log(p * (1 - p) / sigmae)
+
+  # Normalize bibi to shape (1, n, q, q) or (n, q, q)
+  bibi_arr <- if (length(dim(bibi)) == 4L) {
+    array(bibi, dim = c(n, q, q))
+  } else if (length(dim(bibi)) == 3L) {
+    bibi
+  } else {
+    array(bibi, dim = c(n, q, q))
+  }
+
+  for (j in seq_len(n)) {
+    idx <- (sum(nj[1:j - 1]) + 1L):(sum(nj[1:j]))
+    y1 <- y[idx]
+    x1 <- matrix(x[idx], ncol = 1L)
+    cov1 <- if (n.covar > 0L) matrix(covar[idx, ], ncol = n.covar) else NULL
+
+    bibij <- matrix(bibi_arr[j, , ], nrow = q, ncol = q)
+    E_bi <- bi[j, ]
+    V_bi <- bibij - E_bi %*% t(E_bi)
+    V_bi <- (V_bi + t(V_bi)) / 2
+    Bgen <- rmvnorm(n = MIS, mean = E_bi, sigma = V_bi)
+
+    log_den <- vapply(seq_len(MIS), function(l) {
+      mu_l <- if (n.covar > 0L) {
+        as.numeric(nlmodel(x1, beta, Bgen[l, ], cov1))
+      } else {
+        as.numeric(nlmodel(x1, beta, Bgen[l, ]))
       }
-      multt = multden*(dmvnorm(x = Bgen[l,],mean=rep(0,q),sigma=D)/dmvnorm(x = Bgen[l,],mean = E_bi,sigma=V_bi))
-      sum = sum + multt
-    }
-    prom    = sum/MIS
-    logvero = logvero + log(prom)
+      r_scaled <- (y1 - mu_l) / sigmae
+      nj[j] * log_c - sum(ifelse(r_scaled < 0, (p - 1) * r_scaled, p * r_scaled))
+    }, numeric(1L))
+
+    log_prior <- dmvnorm(x = Bgen, mean = rep(0, q), sigma = D, log = TRUE)
+    log_prop <- dmvnorm(x = Bgen, mean = E_bi, sigma = V_bi, log = TRUE)
+    log_w <- log_den + log_prior - log_prop
+
+    m_max <- max(log_w)
+    logvero <- logvero + m_max + log(mean(exp(log_w - m_max)))
   }
-  return(logvero)
+  logvero
 }
 
 ####################################################################
+# EXPRESSION PARSING HELPERS
 ####################################################################
-
-logveroMC = function(beta,sigmae,D,y,x,covar,nj,MC,n,d,q,p,n.covar,nlmodel=nlmodel)
-{
-  logvero = 0
-  
-  for(j in 1:n)
-  {
-    y1  = y[(sum(nj[1:j-1])+1):(sum(nj[1:j]))]#APPROVED
-    x1  = matrix(x[(sum(nj[1:j-1])+1):(sum(nj[1:j]))],ncol=1)#APPROVED
-    if(n.covar>0){cov1 = matrix(covar[(sum(nj[1:j-1])+1):(sum(nj[1:j])),],ncol=n.covar)}
-    
-    Bgen = rmvnorm(n = MC,mean=rep(0,q),sigma=matrix(D,q,q))
-    sum = 0
-    
-    for(l in 1:MC)
-    {
-      multden = 1
-      for(k in 1:nj[j])
-      {
-        multden = multden * (dALD(y=y1[k],mu=nlmodel(x1[k],beta,Bgen[l,],cov1[k,]),sigma=sigmae,p=p))
-      }
-      sum = sum + multden
-    }
-    prom    = sum/MC
-    logvero = logvero + log(prom)
-  }
-  return(logvero)
-}
-
-###############################################################################
-###############################################################################
-
-countCharOccurrences <- function(char, s) {
-  s2 <- gsub(char,"",s)
-  return (nchar(s) - nchar(s2))
-}
 
 countCharOccurrences2 <- function(char, s) {
-  ll = nchar(char)
-  s2 <- gsub(char,"",s,fixed = TRUE)
-  return ((nchar(s) - nchar(s2))/ll)
+  ll <- nchar(char)
+  s2 <- gsub(char, "", s, fixed = TRUE)
+  (nchar(s) - nchar(s2)) / ll
 }
 
-countall = function(s){
-  frecF = rep(NA,10)
-  frecR = rep(NA,10)
-  frecC = rep(NA,10)
-  for(i in 1:10){
-    strF = paste0("fixed[",i,"]")
-    strR = paste0("random[",i,"]")
-    strC = paste0("covar[",i,"]")
-    frecF[i] = countCharOccurrences2(strF,s)
-    frecR[i] = countCharOccurrences2(strR,s)
-    frecC[i] = countCharOccurrences2(strC,s)
+countall <- function(s) {
+  frecF <- frecR <- frecC <- numeric(10L)
+  for (i in seq_len(10L)) {
+    frecF[i] <- countCharOccurrences2(paste0("fixed[", i, "]"), s)
+    frecR[i] <- countCharOccurrences2(paste0("random[", i, "]"), s)
+    frecC[i] <- countCharOccurrences2(paste0("covar[", i, "]"), s)
   }
-  return(c(sum(frecF > 0),sum(frecR > 0),sum(frecC > 0)))
+  c(sum(frecF > 0), sum(frecR > 0), sum(frecC > 0))
 }
 
-#countfixedrandom(exprNL)
-
-###############################################################################
-###############################################################################
-
-validate_str = function(prueba)
-{
-  prueba = gsub("\n","   ",prueba)
-  prueba = gsub("[[:punct:]]","   ",gsub("[|[[:digit:]|]]","    ",prueba))
-  prueba = gsub("\\d","   ",prueba)
-  prueba = paste("  ",prueba,"  ",sep = "")
-  functions = c(" fixed "," random "," covar "," exp "," x "," log "," sinh "," cosh "," sqrt "," pnorm "," dnorm "," asin "," acos "," atan "," lgamma "," digamma "," trigamma "," psigamma "," sin "," cos "," tan "," gamma ")
-  for(i in 1:length(functions))
-  {
-    prueba = gsub(functions[i],"  ",prueba)
-    
+countall2 <- function(s) {
+  frecF <- frecR <- frecC <- numeric(10L)
+  for (i in seq_len(10L)) {
+    frecF[i] <- countCharOccurrences2(paste0("fixed[", i, "]"), s)
+    frecR[i] <- countCharOccurrences2(paste0("random[", i, "]"), s)
+    frecC[i] <- countCharOccurrences2(paste0("covar[,", i, "]"), s)
   }
-  prueba = gsub("[[:blank:]]"," ",prueba)
-  prueba = gsub("^ *|(?<= ) | *$","", prueba, perl=T)
-  return(prueba)
+  c(sum(frecF > 0), sum(frecR > 0), sum(frecC > 0))
 }
 
-###############################################################################
-###############################################################################
-
-
-group.plot = function(x,y,groups,...){
-  if(length(y) != length(groups)) stop("groups does not match with  the provided data. (length(y) != length(groups))")
-  if(length(x) != length(groups)) stop("groups does not match with  the provided data. (length(x) != length(groups))")
-  if(length(y) != length(x)) stop("the provided data does not match. (length(y) != length(x))")
-  nj = c(as.data.frame(table(as.factor(c(groups))))[,2])
-  
-  Ymatrix = Xmatrix = matrix(data = NA,nrow = length(nj),ncol = max(nj))
-  
-  for(j in 1:length(nj))
-  {
-    Xmatrix[j,(1:nj[j])] = x[(sum(nj[1:j-1])+1):(sum(nj[1:j]))]
-    Ymatrix[j,(1:nj[j])] = y[(sum(nj[1:j-1])+1):(sum(nj[1:j]))]
+validate_str <- function(prueba) {
+  prueba <- gsub("\n", "   ", prueba)
+  prueba <- gsub("[[:punct:]]", "   ", gsub("[|[[:digit:]|]]", "    ", prueba))
+  prueba <- gsub("\\d", "   ", prueba)
+  prueba <- paste("  ", prueba, "  ", sep = "")
+  functions <- c(
+    " fixed ", " random ", " covar ", " exp ", " x ", " log ", " sinh ",
+    " cosh ", " sqrt ", " pnorm ", " dnorm ", " asin ", " acos ", " atan ",
+    " lgamma ", " digamma ", " trigamma ", " psigamma ", " sin ", " cos ",
+    " tan ", " gamma "
+  )
+  for (fn in functions) {
+    prueba <- gsub(fn, "  ", prueba)
   }
-  matplot(x = t(Xmatrix),y = t(Ymatrix),...)
+  prueba <- gsub("[[:blank:]]", " ", prueba)
+  gsub("^ *|(?<= ) | *$", "", prueba, perl = TRUE)
 }
 
-#group.plot(x = Time,y = weight,groups = Plot)
+####################################################################
+# GROUPED PROFILE PLOTTING FUNCTIONS
+####################################################################
 
-
-group.lines = function(x,y,groups,...){
-  if(length(y) != length(groups)) stop("groups does not match with  the provided data. (length(y) != length(groups))")
-  if(length(x) != length(groups)) stop("groups does not match with  the provided data. (length(x) != length(groups))")
-  if(length(y) != length(x)) stop("the provided data does not match. (length(y) != length(x))")
-  nj = c(as.data.frame(table(as.factor(c(groups))))[,2])
-  Ymatrix = Xmatrix = matrix(data = NA,nrow = length(nj),ncol = max(nj))
-  
-  for(j in 1:length(nj))
-  {
-    Xmatrix[j,(1:nj[j])] = x[(sum(nj[1:j-1])+1):(sum(nj[1:j]))]
-    Ymatrix[j,(1:nj[j])] = y[(sum(nj[1:j-1])+1):(sum(nj[1:j]))]
+build_group_matrices <- function(x, y, groups) {
+  if (length(y) != length(groups)) {
+    stop("groups does not match the provided data. (length(y) != length(groups))")
   }
-  matlines(x = t(Xmatrix),y = t(Ymatrix),...)
-}
-
-#group.lines(x = Time,y = weight,groups = Plot)
-
-
-group.points = function(x,y,groups,...){
-  if(length(y) != length(groups)) stop("groups does not match with  the provided data. (length(y) != length(groups))")
-  if(length(x) != length(groups)) stop("groups does not match with  the provided data. (length(x) != length(groups))")
-  if(length(y) != length(x)) stop("the provided data does not match. (length(y) != length(x))")
-  nj = c(as.data.frame(table(as.factor(c(groups))))[,2])
-  Ymatrix = Xmatrix = matrix(data = NA,nrow = length(nj),ncol = max(nj))
-  
-  for(j in 1:length(nj))
-  {
-    Xmatrix[j,(1:nj[j])] = x[(sum(nj[1:j-1])+1):(sum(nj[1:j]))]
-    Ymatrix[j,(1:nj[j])] = y[(sum(nj[1:j-1])+1):(sum(nj[1:j]))]
+  if (length(x) != length(groups)) {
+    stop("groups does not match the provided data. (length(x) != length(groups))")
   }
-  matpoints(x = t(Xmatrix),y = t(Ymatrix),...)
+  if (length(y) != length(x)) {
+    stop("the provided data does not match. (length(y) != length(x))")
+  }
+
+  u_groups <- unique(groups)
+  nj <- vapply(u_groups, function(g) sum(groups == g), integer(1L))
+  Xmatrix <- Ymatrix <- matrix(data = NA, nrow = length(u_groups), ncol = max(nj))
+
+  for (j in seq_along(u_groups)) {
+    idx <- which(groups == u_groups[j])
+    Xmatrix[j, seq_len(nj[j])] <- x[idx]
+    Ymatrix[j, seq_len(nj[j])] <- y[idx]
+  }
+  list(X = t(Xmatrix), Y = t(Ymatrix))
 }
 
-#group.points(x = Time,y = weight,groups = Plot)
+group.plot <- function(x, y, groups, ...) {
+  gm <- build_group_matrices(x, y, groups)
+  matplot(x = gm$X, y = gm$Y, ...)
+}
+
+group.lines <- function(x, y, groups, ...) {
+  gm <- build_group_matrices(x, y, groups)
+  matlines(x = gm$X, y = gm$Y, ...)
+}
+
+group.points <- function(x, y, groups, ...) {
+  gm <- build_group_matrices(x, y, groups)
+  matpoints(x = gm$X, y = gm$Y, ...)
+}

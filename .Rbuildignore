@@ -1,0 +1,8 @@
+^.*\.Rproj$
+^\.Rproj\.user$
+^\.travis\.yml$
+^\.RData$
+^\.Rhistory$
+^CRAN-SUBMISSION$
+^cran-comments\.md$
+^reports$

@@ -1,21 +1,22 @@
 Package: qrNLMM
 Type: Package
 Title: Quantile Regression for Nonlinear Mixed-Effects Models
-Version: 2.2
-Date: 2021-06-16
-Author: Christian E. Galarza <cgalarza88@gmail.com> and Victor H. Lachos <hlachos@ime.unicamp.br>
-Maintainer: Christian E. Galarza <cgalarza88@gmail.com>
-Imports: mvtnorm, lqr, quantreg, psych, tcltk, ald
-Suggests: qrLMM
-Description: Quantile regression (QR) for Nonlinear
-             Mixed-Effects Models via the asymmetric Laplace distribution (ALD). 
-             It uses the Stochastic Approximation of the EM (SAEM) algorithm for 
-             deriving exact maximum likelihood estimates and full inference results 
-             for the fixed-effects and variance components.
-             It also provides graphical summaries for assessing the algorithm
-             convergence and fitting results.
+Version: 4.1
+Date: 2026-12-28
+Authors@R: c(
+    person(given = c("Christian", "E."), family = "Galarza",
+           role = c("aut", "cre"), email = "cgalarza88@gmail.com"),
+    person(given = c("Victor", "H."), family = "Lachos",
+           role = "aut", email = "hlachos@uconn.edu"))
+Imports: graphics, stats, utils, mvtnorm, lqr, ald
+Suggests: testthat (>= 3.0.0)
+Config/testthat/edition: 3
+Description: Quantile regression (QR) for Nonlinear Mixed-Effects Models via
+    the asymmetric Laplace distribution (ALD), following Galarza, Castro,
+    Louzada, and Lachos (2020) <doi:10.1007/s00362-018-0988-y>. It uses the
+    Stochastic Approximation of the EM (SAEM) algorithm for deriving exact
+    maximum likelihood estimates and full inference results for the
+    fixed-effects and variance components. It also provides prediction and
+    graphical summaries for assessing the algorithm convergence and fitting
+    results.
 License: GPL (>= 2)
-NeedsCompilation: no
-Packaged: 2021-06-17 02:22:49 UTC; cgala
-Repository: CRAN
-Date/Publication: 2021-06-17 04:30:04 UTC

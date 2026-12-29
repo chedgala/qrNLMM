@@ -1,0 +1,51 @@
+# qrNLMM 4.1
+
+## New Features
+- Added S3 methods `logLik()`, `AIC()`, `BIC()`, `extractAIC()`, and `nobs()`
+  for `"QRNLMM"` objects (supporting single-quantile fits, multi-quantile fits,
+  and multi-model comparisons via `AIC(m1, m2)` and `BIC(m1, m2)`).
+- Added a `testthat` (edition 3) test suite covering input validation, S3
+  information-criterion methods, log-space likelihood stability, and all three
+  `predict.QRNLMM()` scenarios.
+
+## Bug Fixes & Numerical Improvements
+- Fixed a crash when a user supplied an initial `sigma` value (`sigmae` was
+  never assigned in either the single- or multi-quantile branch).
+- Fixed a silent bug in `predict.QRNLMM()` where multi-quantile population
+  predictions without covariates (`nc == 0, nquant > 1, is.null(y)`) overwrote
+  column 1 instead of column `k`, leaving columns `2..K` as `NA`.
+- Fixed `predict.QRNLMM()` failing on character `groups` identifiers (replaced
+  `as.numeric(groups)` with `factor(groups, levels = unique(groups))`), handled
+  `q == 1` matrix coercion for `weights`, and passed `cov1 = NULL` when
+  `nc == 0`.
+- Replaced the external `progress` package dependency with base
+  `utils::txtProgressBar(..., style = 3)` in `QSAEM_NL()` and
+  `predict.QRNLMM()`, and clean console quantile headers in `QRNLMM()` (also
+  fixing the `pb2$tick(k - 1)` overflow bug for 4 or more quantiles).
+- Centralized input validation in `R/validate.R`: fixed broken `NA` checks on
+  `x`, fixed `is.na(covar) == FALSE` length > 1 errors on matrix covariates in
+  R >= 4.2, enforced strict `(0, 1)` bounds on `p` (preventing division by zero
+  at `p = 0` or `p = 1`), and validated `Psi` for symmetry, positive definiteness
+  (via eigenvalues), and scalar input when `q == 1`.
+- Rewrote `logveroIS()` in log-space using the log-sum-exp trick to prevent
+  `-Inf` log-likelihood/AIC/BIC underflow on large clusters and speed up
+  evaluation.
+- Guarded near-zero residuals (`chi < 1e-8`) in `QSAEM_NL()` instead of
+  `1e-100`, initialized `cov1 <- NULL` safely when `n.covar == 0`, and kept
+  `SAEM_bi` as a matrix when `q == 1`.
+- Fixed `group.plot()`, `group.lines()`, and `group.points()` group-size
+  ordering to match `unique(groups)` order.
+- Guarded `par()` changes inside plotting blocks only (avoiding blank
+  `Rplots.pdf` when `show.convergence = FALSE`), used the requested `CI` level
+  in the multi-quantile plot title, guarded `readline()` with `interactive()`,
+  and fixed duplicate `return(resp)}` printout.
+
+## Packaging & Hygiene
+- Synced repository from outdated GitHub v2.2 to CRAN v4.0 base prior to v4.1.
+- Added the paper DOI (`<doi:10.1007/s00362-018-0988-y>`) and fixed a typo in
+  `DESCRIPTION`.
+- Removed unused dependencies (`quantreg`, `psych`, `progress`), dead files
+  (`box_reg.rds`, `MD5`, `build/`), and unused functions (`readkey()`,
+  `sqrtm()`, `logveroMC()`, `countCharOccurrences()`).
+- Added `.gitignore` and `.Rbuildignore`, and cleaned `man/QRNLMM.Rd` and
+  `man/qrNLMM-package.Rd`.
