@@ -8,9 +8,9 @@ is_missing_init <- function(val) {
 
 validate_qrnlmm_inputs <- function(y, x, groups, initial, exprNL, covar = NA,
                                    p = 0.5, precision = 0.0001, MaxIter = 500,
-                                   M = 20, cp = 0.25, beta = NA, sigma = NA,
+                                   M = 20, cp = 0.5, beta = NA, sigma = NA,
                                    Psi = NA, show.convergence = TRUE, CI = 95,
-                                   verbose = TRUE) {
+                                   verbose = TRUE, n.chains = NULL) {
   if (!is.character(exprNL) && !is.expression(exprNL)) {
     stop("exprNL must be of class expression or character.")
   }
@@ -129,6 +129,14 @@ validate_qrnlmm_inputs <- function(y, x, groups, initial, exprNL, covar = NA,
   if (!is.logical(verbose) || length(verbose) != 1L || is.na(verbose)) {
     stop("verbose must be TRUE or FALSE.")
   }
+  n_chains_out <- NULL
+  if (!is.null(n.chains)) {
+    if (!is.numeric(n.chains) || length(n.chains) != 1L || is.na(n.chains) ||
+        !is.finite(n.chains) || n.chains < 1 || (n.chains %% 1 != 0)) {
+      stop("n.chains must be NULL or a positive integer.")
+    }
+    n_chains_out <- as.integer(n.chains)
+  }
   if (!is.numeric(CI) || length(CI) != 1L || is.na(CI) ||
       !is.finite(CI) || CI <= 0 || CI >= 100) {
     stop("CI must be a real number in (0,100).")
@@ -195,6 +203,7 @@ validate_qrnlmm_inputs <- function(y, x, groups, initial, exprNL, covar = NA,
     nc = nc,
     beta = beta_out,
     sigma = sigma_out,
-    Psi = Psi_out
+    Psi = Psi_out,
+    n.chains = n_chains_out
   )
 }

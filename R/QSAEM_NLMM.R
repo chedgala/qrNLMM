@@ -1,10 +1,26 @@
 ####################################################################
-# QUANTILE REGRESSION FOR NONLINEAR MIXED MODEL (C99 Bytecode VM)
+# QUANTILE REGRESSION FOR NONLINEAR MIXED MODEL (C99 SAEM-MCMC + VM)
 ####################################################################
 
+.apply_sa_floor_nlmm <- function(D_new, D_prev, alpha = 0.95) {
+  D_new <- 0.5 * (as.matrix(D_new) + t(as.matrix(D_new)))
+  q <- nrow(D_new)
+  d_new <- pmax(diag(D_new), 1e-8)
+  d_prev <- pmax(diag(as.matrix(D_prev)), 1e-8)
+  d_flr <- pmax(d_new, alpha * d_prev)
+  if (q == 1L) return(matrix(d_flr, nrow = 1L, ncol = 1L))
+  inv_sd <- 1 / sqrt(d_new)
+  R <- D_new * tcrossprod(inv_sd)
+  R <- 0.5 * (R + t(R))
+  diag(R) <- 1
+  out <- R * tcrossprod(sqrt(d_flr))
+  0.5 * (out + t(out))
+}
+
 QSAEM_NL <- function(y, x, nj, initial, exprNL, covar = NA, p = 0.5,
-                     precision = 0.0001, M = 20, pc = 0.25, MaxIter = 500,
-                     beta, sigmae, D, nlmodel, d, q, verbose = TRUE) {
+                     precision = 0.0001, M = 20, pc = 0.5, MaxIter = 500,
+                     beta, sigmae, D, nlmodel, d, q, n.chains = NULL,
+                     verbose = TRUE) {
   start.time <- Sys.time()
 
   n <- length(nj)
@@ -21,10 +37,18 @@ QSAEM_NL <- function(y, x, nj, initial, exprNL, covar = NA, p = 0.5,
     covar_c <- numeric(0L)
   }
 
+  # Parallel persistent MCMC chains (Monolix rule: max(1, min(5, ceiling(50/n))))
+  L <- if (is.null(n.chains)) {
+    max(1L, min(5L, as.integer(ceiling(50 / n))))
+  } else {
+    as.integer(n.chains)
+  }
+  n_ind <- 2L
+  m_rw <- max(1L, as.integer(ceiling(M / L)))
+
   delta1 <- 0.001
   delta2 <- precision
 
-  # Asymmetry parameters
   vp <- (1 - 2 * p) / (p * (1 - p))
   tp <- sqrt(2 / (p * (1 - p)))
   tp2 <- tp^2
@@ -35,39 +59,48 @@ QSAEM_NL <- function(y, x, nj, initial, exprNL, covar = NA, p = 0.5,
   ndiag <- (q * (1L + q)) %/% 2L
   npar <- d + 1L + ndiag
 
-  # Compile nonlinear expression to RPN bytecode for pure-C evaluation (NULL falls back to R)
+  # Compile nonlinear expression AND symbolic partial derivatives to RPN bytecode
   bc <- compile_exprNL_bytecode(as.character(exprNL), d = d, q = q, nc = n.covar)
   use_c <- !is.null(bc)
-
-  # Build symbolic gradient function once
-  exprFX <- gsub("\\]|\\[", "", as.character(exprNL))
-  paste1 <- paste0("\"fixed", seq_len(d), "\"", collapse = ",")
-  paste2 <- paste0("fixed", seq_len(d), collapse = ",")
-  pasteA <- if (n.covar > 0L) paste0("covar", seq_len(n.covar), collapse = ",") else ""
-  paste4 <- if (n.covar == 0L) {
-    paste("x", paste2, sep = ",")
+  gbc <- if (use_c) compile_grad_bytecode(as.character(exprNL), d = d, q = q, nc = n.covar) else NULL
+  bc_pack <- if (use_c) list(bc$ops, bc$args, bc$consts) else NULL
+  gbc_pack <- if (!is.null(gbc)) {
+    list(gbc$ops, gbc$args, gbc$consts, gbc$op_starts, gbc$const_starts)
   } else {
-    paste("x", paste2, pasteA, sep = ",")
+    NULL
   }
-  paste5 <- paste0("random", seq_len(q), collapse = ",")
-  paste6 <- paste0("deriv( ~ ", exprFX, ",c(", paste1, "),function(", paste4, ",", paste5, "){})")
-  dd <- eval(parse(text = paste6))
 
-  # Precompute argument lists for single vectorized gradient call per iteration
-  cov_all_args <- if (n.covar > 0L) {
-    lapply(seq_len(n.covar), function(cc) covar[, cc])
-  } else {
-    list()
+  # Only build R stats::deriv() function when gradient bytecode is unavailable
+  dd <- NULL
+  cov_all_args <- NULL
+  zero_r_args <- NULL
+  if (is.null(gbc_pack)) {
+    exprFX <- gsub("\\]|\\[", "", as.character(exprNL))
+    paste1 <- paste0("\"fixed", seq_len(d), "\"", collapse = ",")
+    paste2 <- paste0("fixed", seq_len(d), collapse = ",")
+    pasteA <- if (n.covar > 0L) paste0("covar", seq_len(n.covar), collapse = ",") else ""
+    paste4 <- if (n.covar == 0L) paste("x", paste2, sep = ",") else paste("x", paste2, pasteA, sep = ",")
+    paste5 <- paste0("random", seq_len(q), collapse = ",")
+    paste6 <- paste0("deriv( ~ ", exprFX, ",c(", paste1, "),function(", paste4, ",", paste5, "){})")
+    dd <- eval(parse(text = paste6))
+    cov_all_args <- if (n.covar > 0L) lapply(seq_len(n.covar), function(cc) covar[, cc]) else list()
+    zero_r_args <- rep(list(0), q)
   }
-  zero_r_args <- rep(list(0), q)
 
-  # Zero-based subject offsets for C engine
+  # Two-phase SAEM step-size sequence with simulated annealing in first half of Phase 1
+  K1 <- as.integer(round(pc * MaxIter))
+  K1_sa <- as.integer(round(K1 / 2))
+  seqq <- if (K1 >= MaxIter) rep(1.0, MaxIter) else c(rep(1.0, K1), 1.0 / seq_len(MaxIter - K1))
+  min_stop_iter <- min(as.integer(MaxIter), K1 + 50L)
+
   ends <- cumsum(as.integer(nj))
   starts_0 <- as.integer(c(0L, ends[-n]))
   nj_int <- as.integer(nj)
-
   I_q <- diag(q)
+
   if (use_c) {
+    chains <- numeric(q * L * n)
+    scales <- rep(1.0, n)
     SAEM_bi_c <- matrix(0, nrow = q, ncol = n)
     SAEM_bb_c <- array(0, dim = c(q, q, n))
     for (j in seq_len(n)) SAEM_bb_c[, , j] <- I_q
@@ -95,7 +128,7 @@ QSAEM_NL <- function(y, x, nj, initial, exprNL, covar = NA, p = 0.5,
     }
   }
 
-  critval <- 1L
+  critval <- 0L
   count <- 0L
   D <- as.matrix(D)
   storage.mode(D) <- "double"
@@ -109,39 +142,38 @@ QSAEM_NL <- function(y, x, nj, initial, exprNL, covar = NA, p = 0.5,
   tetam <- matrix(data = NA_real_, nrow = npar, ncol = MaxIter)
   EPV <- matrix(0, nrow = npar, ncol = MaxIter)
 
-  if (pc == 1) {
-    seqq <- rep(1, pc * MaxIter)
-  } else {
-    seqq <- c(rep(1, pc * MaxIter), (1 / ((((pc * MaxIter) + 1):MaxIter) - (pc * MaxIter))))
-    seqq <- c(rep(1, MaxIter - length(seqq)), seqq)
-  }
-
   pb <- NULL
   if (isTRUE(verbose)) {
-    cat(sprintf("QRNLMM via SAEM (p = %s, MaxIter = %d)\n", format(p), MaxIter))
+    cat(sprintf("QRNLMM via SAEM-MCMC (p = %s, MaxIter = %d, chains = %d, M_eff = %d)\n",
+                format(p), MaxIter, L, L * m_rw))
     pb <- txtProgressBar(min = 0, max = MaxIter, initial = 0, style = 3)
     on.exit(if (!is.null(pb)) close(pb), add = TRUE)
   }
 
-  while (critval < 3L) {
+  while (count < MaxIter) {
     count <- count + 1L
     gamma_k <- as.double(seqq[count])
     one_m_g <- 1 - gamma_k
+    adapt <- as.integer(count <= K1)
+    D_prev <- D
 
-    # Hoist matrix inverses, scalar constants, and vectorized gradient call
     D <- 0.5 * (D + t(D))
     invD <- chol2inv(.chol_psd(D, jitter = 1e-10))
     storage.mode(invD) <- "double"
     MKronD <- 0.5 * (MDel %*% kronecker(invD, invD))
     storage.mode(MKronD) <- "double"
 
-    grad_raw <- attr(do.call(dd, c(list(x_vec), as.list(beta), cov_all_args, zero_r_args)), "gradient")
-    if (is.matrix(grad_raw) && nrow(grad_raw) == N) {
-      grad_all <- grad_raw
+    if (is.null(gbc_pack)) {
+      grad_raw <- attr(do.call(dd, c(list(x_vec), as.list(beta), cov_all_args, zero_r_args)), "gradient")
+      if (is.matrix(grad_raw) && nrow(grad_raw) == N) {
+        grad_all <- grad_raw
+      } else {
+        grad_all <- matrix(as.numeric(grad_raw), nrow = N, ncol = d, byrow = (length(grad_raw) == d))
+      }
+      storage.mode(grad_all) <- "double"
     } else {
-      grad_all <- matrix(as.numeric(grad_raw), nrow = N, ncol = d, byrow = (length(grad_raw) == d))
+      grad_all <- numeric(0L)
     }
-    storage.mode(grad_all) <- "double"
 
     if (use_c) {
       step <- .Call(
@@ -149,10 +181,13 @@ QSAEM_NL <- function(y, x, nj, initial, exprNL, covar = NA, p = 0.5,
         y, x_vec, covar_c, nc_int,
         grad_all, starts_0, nj_int,
         beta, sigmae, D, invD, MKronD,
-        p, M, gamma_k,
-        bc$ops, bc$args, bc$consts,
+        p, L, n_ind, m_rw, gamma_k, adapt,
+        bc_pack, gbc_pack,
+        chains, scales,
         SAEM_bi_c, SAEM_bb_c, SAEM_VGi_c, SAEM_sig_c, SAEM_Hbeta_c
       )
+      chains <- step$chains
+      scales <- step$scales
       SAEM_bi_c <- step$bi
       SAEM_bb_c <- step$bb
       SAEM_VGi_c <- step$VGi
@@ -193,18 +228,13 @@ QSAEM_NL <- function(y, x, nj, initial, exprNL, covar = NA, p = 0.5,
 
         mu_mat <- matrix(NA_real_, nrow = nj_j, ncol = M)
         if (n.covar > 0L) {
-          for (l in seq_len(M)) {
-            mu_mat[, l] <- as.numeric(nlmodel(x1, beta, bmetro[, l], cov1))
-          }
+          for (l in seq_len(M)) mu_mat[, l] <- as.numeric(nlmodel(x1, beta, bmetro[, l], cov1))
         } else {
-          for (l in seq_len(M)) {
-            mu_mat[, l] <- as.numeric(nlmodel(x1, beta, bmetro[, l]))
-          }
+          for (l in seq_len(M)) mu_mat[, l] <- as.numeric(nlmodel(x1, beta, bmetro[, l]))
         }
 
         res_mat <- y1 - mu_mat
         chi_mat <- pmax((res_mat^2) * inv_sig_tp2, 1e-8)
-
         ui_mat <- sqrt(chi_mat * inv_psi) + inv_psi
         dui_mat <- sqrt(psi / chi_mat)
 
@@ -214,7 +244,8 @@ QSAEM_NL <- function(y, x, nj, initial, exprNL, covar = NA, p = 0.5,
         E_bb <- tcrossprod(bmetro) / M
         E_dui <- rowMeans(dui_mat)
 
-        GG1_mean <- -inv_sig_tp2 * as.numeric(crossprod(grad, 2 * vp - 2 * rowMeans(dui_mat * res_mat)))
+        # Fixed score factor (removed spurious 2x multiplier)
+        GG1_mean <- inv_sig_tp2 * as.numeric(crossprod(grad, rowMeans(dui_mat * res_mat) - vp))
         GG2_mean <- -1.5 * nj_j / sigmae + inv_2tp2_sig2 * E_sig
         GG3_mean <- as.numeric(MKronD %*% as.vector(E_bb - D))
         E_VGi <- c(GG1_mean, GG2_mean, GG3_mean)
@@ -248,8 +279,10 @@ QSAEM_NL <- function(y, x, nj, initial, exprNL, covar = NA, p = 0.5,
     )
 
     beta <- as.double(beta + ssumb2 %*% sumb1)
-    D <- sumD / n
-    D <- 0.5 * (D + t(D))
+    D_em <- sumD / n
+    D_em <- 0.5 * (D_em + t(D_em))
+    D <- if (count <= K1_sa) .apply_sa_floor_nlmm(D_em, D_prev, alpha = 0.95) else D_em
+    storage.mode(D) <- "double"
     sigmae <- as.double(sumsig / (3 * N * tp2))
     EP <- sqrt(diag(tryCatch(solve(IE), error = function(e) diag(npar))))
     EPV[, count] <- EP
@@ -257,33 +290,37 @@ QSAEM_NL <- function(y, x, nj, initial, exprNL, covar = NA, p = 0.5,
     param <- teta
     teta <- c(beta, sigmae, D[upper.tri(D, diag = TRUE)])
     criterio <- abs(teta - param) / (abs(param) + delta1)
-
-    if (max(criterio) < delta2) {
-      critval <- critval + 1L
-    } else {
-      critval <- 0L
-    }
+    critval <- if (max(criterio) < delta2) critval + 1L else 0L
 
     tetam[, count] <- teta
     if (!is.null(pb)) setTxtProgressBar(pb, count)
 
-    if (count == MaxIter) critval <- 10L
+    if (count >= min_stop_iter && critval >= 3L) break
   }
 
+  # Heavy-tailed multivariate t5 importance sampling in pure C99 (MIS = 2000)
   if (use_c) {
+    invD_fin <- chol2inv(.chol_psd(D, jitter = 1e-10))
+    storage.mode(invD_fin) <- "double"
+    loglik <- .Call(
+      C_qrnlmm_logvero_is,
+      y, x_vec, covar_c, nc_int,
+      starts_0, nj_int,
+      beta, sigmae, D, invD_fin,
+      SAEM_bi_c, SAEM_bb_c,
+      p, 2000L, 5.0,
+      bc_pack
+    )
     bi_final <- t(SAEM_bi_c)
-    bb_final <- aperm(SAEM_bb_c, c(3L, 1L, 2L))
   } else {
+    loglik <- logveroIS(
+      beta = beta, sigmae = sigmae, D = D, y = y, x = x, covar = covar,
+      nj = nj, bi = SAEM_bi, bibi = SAEM_bb,
+      MIS = 2000L, n = n, d = d, q = q, p = p, n.covar = n.covar,
+      nlmodel = nlmodel, bc = NULL, df_t = 5.0
+    )
     bi_final <- SAEM_bi
-    bb_final <- SAEM_bb
   }
-
-  loglik <- logveroIS(
-    beta = beta, sigmae = sigmae, D = D, y = y, x = x, covar = covar,
-    nj = nj, bi = bi_final, bibi = bb_final,
-    MIS = 500, n = n, d = d, q = q, p = p, n.covar = n.covar,
-    nlmodel = nlmodel, bc = bc
-  )
 
   AIC <- -2 * loglik + 2 * npar
   BIC <- -2 * loglik + log(N) * npar
@@ -305,6 +342,7 @@ QSAEM_NL <- function(y, x, nj, initial, exprNL, covar = NA, p = 0.5,
     sigmae = sigmae, D = D, EP = EP,
     table = table,
     loglik = loglik, AIC = AIC, BIC = BIC, HQ = HQ,
+    n.chains = L,
     time = time.taken
   )
   conv <- list(teta = tetam[, seq_len(count), drop = FALSE],

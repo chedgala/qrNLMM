@@ -16,9 +16,9 @@ curves.
 QRNLMM(y, ...)
 
 \method{QRNLMM}{default}(y, x, groups, initial, exprNL, covar = NA, p = 0.5,
-       precision = 0.0001, MaxIter = 500, M = 20, cp = 0.25,
+       precision = 0.0001, MaxIter = 500, M = 20, cp = 0.5,
        beta = NA, sigma = NA, Psi = NA, show.convergence = TRUE,
-       CI = 95, verbose = TRUE, ...)
+       CI = 95, verbose = TRUE, n.chains = NULL, ...)
 
 \method{QRNLMM}{formula}(model, data = NULL, fixed, random, groups = NULL,
        start = NULL, subset, na.action = stats::na.omit, ...)
@@ -57,7 +57,8 @@ Number of Monte Carlo simulations used by the SAEM Algorithm. Default = 20. For 
 }
   \item{cp}{
 cut point \eqn{(0 \le cp \le 1)} which determines
-the percentage of initial iterations with no memory.
+the percentage of initial exploration iterations with step size
+\eqn{\gamma_k = 1} (no memory). Default = 0.5.
 }
   \item{beta}{
 fixed effects vector of initial parameters, if desired. 
@@ -76,6 +77,12 @@ Confidence to be used for the Confidence Interval when a grid of quantiles is pr
 }
   \item{verbose}{
 if \code{TRUE}, an output summary is printed.
+}
+  \item{n.chains}{
+optional positive integer giving the number of parallel persistent MCMC chains
+per subject. If \code{NULL} (default), chosen automatically as
+\code{max(1, min(5, ceiling(50 / n)))} where \code{n} is the number of
+subjects.
 }
   \item{model}{
 a two-sided nonlinear model formula in the style of \code{\link[nlme]{nlme}}
@@ -193,6 +200,7 @@ The second element of the list is \code{res}, a list of 13 elements detailed as
 \item{MaxIter}{maximum number of SAEM iterations.}
 \item{M}{number of Monte Carlo draws.}
 \item{cp}{SAEM cut point.}
+\item{n.chains}{number of parallel persistent MCMC chains per subject.}
 
 Standard S3 methods \code{\link{print.QRNLMM}}, \code{\link{summary.QRNLMM}},
 \code{\link{coef.QRNLMM}}, \code{\link{fitted.QRNLMM}},

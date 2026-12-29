@@ -15,15 +15,16 @@ QRNLMM <- function(y, ...) {
 }
 
 QRNLMM.default <- function(y, x, groups, initial, exprNL, covar = NA, p = 0.5,
-                           precision = 0.0001, MaxIter = 500, M = 20, cp = 0.25,
+                           precision = 0.0001, MaxIter = 500, M = 20, cp = 0.5,
                            beta = NA, sigma = NA, Psi = NA,
                            show.convergence = TRUE, CI = 95,
-                           verbose = TRUE, ...) {
+                           verbose = TRUE, n.chains = NULL, ...) {
   val <- validate_qrnlmm_inputs(
     y = y, x = x, groups = groups, initial = initial, exprNL = exprNL,
     covar = covar, p = p, precision = precision, MaxIter = MaxIter, M = M,
     cp = cp, beta = beta, sigma = sigma, Psi = Psi,
-    show.convergence = show.convergence, CI = CI, verbose = verbose
+    show.convergence = show.convergence, CI = CI, verbose = verbose,
+    n.chains = n.chains
   )
 
   y <- val$y
@@ -146,7 +147,7 @@ QRNLMM.default <- function(y, x, groups, initial, exprNL, covar = NA, p = 0.5,
       y = y, x = x, nj = nj, initial = initial, exprNL = exprNL0,
       covar = covar, p = p, precision = precision, M = M, pc = cp,
       MaxIter = MaxIter, beta = beta_use, sigmae = sigmae_use, D = Psi_use,
-      nlmodel = nlmodel0, d = d, q = q, verbose = verbose
+      nlmodel = nlmodel0, d = d, q = q, n.chains = val$n.chains, verbose = verbose
     )
     dimnames(out$res$D) <- list(namesz, namesz)
 
@@ -197,7 +198,8 @@ QRNLMM.default <- function(y, x, groups, initial, exprNL, covar = NA, p = 0.5,
       nsubj = length(nj),
       MaxIter = MaxIter,
       M = M,
-      cp = cp
+      cp = cp,
+      n.chains = out$res$n.chains
     )
 
     obj.out <- list(conv = out$conv, res = res)
@@ -223,7 +225,7 @@ QRNLMM.default <- function(y, x, groups, initial, exprNL, covar = NA, p = 0.5,
       y = y, x = x, nj = nj, initial = initial, exprNL = exprNL0,
       covar = covar, p = pk, precision = precision, M = M, pc = cp,
       MaxIter = MaxIter, beta = beta_use, sigmae = sigmae_use, D = Psi_use,
-      nlmodel = nlmodel0, d = d, q = q, verbose = verbose
+      nlmodel = nlmodel0, d = d, q = q, n.chains = val$n.chains, verbose = verbose
     )
     dimnames(out$res$D) <- list(namesz, namesz)
 
@@ -256,7 +258,8 @@ QRNLMM.default <- function(y, x, groups, initial, exprNL, covar = NA, p = 0.5,
       nsubj = length(nj),
       MaxIter = MaxIter,
       M = M,
-      cp = cp
+      cp = cp,
+      n.chains = out$res$n.chains
     )
 
     obj.out[[k]] <- list(conv = out$conv, res = res)

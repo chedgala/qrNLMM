@@ -136,3 +136,84 @@ test_that("QRNLMM S3 UX methods and C-accelerated predict work cleanly", {
   expect_invisible(plot(mm, which = "quantiles"))
   expect_invisible(plot(mm, which = "convergence"))
 })
+
+test_that("Gradient bytecode matches stats::deriv across all 10 SS* models and n.chains works", {
+  cat_list <- qrNLMM:::ss_catalog()
+  x <- seq(0.5, 5.0, length.out = 6)
+  covar <- matrix(2.0, nrow = 6, ncol = 1)
+
+  for (nm in names(cat_list)) {
+    spec <- cat_list[[nm]]
+    expanded <- spec$expr
+    vars <- all.vars(expanded)
+    pnames <- setdiff(vars, c(spec$input, "Dose"))
+    d <- length(pnames)
+    q <- min(2L, d)
+    nc <- length(intersect(vars, "Dose"))
+
+    ast_map <- list()
+    ast_map[[spec$input]] <- as.name("x")
+    if (nc == 1L) ast_map[["Dose"]] <- str2lang("covar[1]")
+    for (i in seq_len(d)) {
+      ast_map[[pnames[i]]] <- str2lang(
+        if (i <= q) paste0("(fixed[", i, "]+random[", i, "])") else paste0("fixed[", i, "]")
+      )
+    }
+    expr_chr <- paste(deparse(qrNLMM:::substitute_ast(expanded, ast_map), width.cutoff = 500L), collapse = " ")
+
+    fixed <- switch(nm,
+      SSlogis     = c(20, 3, 1.2),
+      SSasymp     = c(20, 2, -0.5),
+      SSasympOff  = c(20, -0.5, 0.2),
+      SSasympOrig = c(20, -0.5),
+      SSbiexp     = c(10, -0.5, 5, -1.2),
+      SSfol       = c(-1.5, 0.2, -1.0),
+      SSfpl       = c(1, 20, 3, 1.2),
+      SSgompertz  = c(20, 1.5, 0.6),
+      SSmicmen    = c(15, 2),
+      SSweibull   = c(20, 15, -0.5, 1.2)
+    )
+    random <- rep(0.05, q)
+
+    gbc <- qrNLMM:::compile_grad_bytecode(expr_chr, d = d, q = q, nc = nc)
+    expect_false(is.null(gbc), info = nm)
+
+    # Compare against stats::deriv evaluated at random = 0.05
+    exprFX <- gsub("\\]|\\[", "", expr_chr)
+    p1 <- paste0("\"fixed", seq_len(d), "\"", collapse = ",")
+    p2 <- paste0("fixed", seq_len(d), collapse = ",")
+    pA <- if (nc > 0L) "covar1" else ""
+    p4 <- if (nc == 0L) paste("x", p2, sep = ",") else paste("x", p2, pA, sep = ",")
+    p5 <- paste0("random", seq_len(q), collapse = ",")
+    dd <- eval(parse(text = paste0("deriv(~", exprFX, ",c(", p1, "),function(", p4, ",", p5, "){})")))
+    args_call <- c(list(x), as.list(fixed), if (nc > 0L) list(covar[, 1]) else list(), as.list(random))
+    g_ref <- attr(do.call(dd, args_call), "gradient")
+
+    cov_c <- if (nc > 0L) covar else numeric(0L)
+    for (r in seq_len(d)) {
+      os <- gbc$op_starts[r] + 1L
+      oe <- gbc$op_starts[r + 1L]
+      cs <- gbc$const_starts[r] + 1L
+      ce <- gbc$const_starts[r + 1L]
+      c_sub <- if (ce >= cs) gbc$consts[cs:ce] else numeric(0L)
+      g_c <- .Call(qrNLMM:::C_qrnlmm_eval_bc, as.double(x), as.double(fixed), as.double(random),
+                   cov_c, as.integer(nc), gbc$ops[os:oe], gbc$args[os:oe], c_sub)
+      expect_equal(g_c, as.numeric(g_ref[, r]), tolerance = 1e-11, info = paste(nm, "d=", r))
+    }
+  }
+
+  data(Soybean, package = "qrNLMM")
+  expect_error(
+    QRNLMM(weight ~ SSlogis(Time, Asym, xmid, scal), data = Soybean,
+           fixed = Asym + xmid + scal ~ 1, random = Asym + xmid + scal ~ 1 | Plot,
+           n.chains = 0, show.convergence = FALSE, verbose = FALSE),
+    "n.chains"
+  )
+  set.seed(11)
+  fit2 <- QRNLMM(weight ~ SSlogis(Time, Asym, xmid, scal), data = Soybean,
+                 fixed = Asym + xmid + scal ~ 1, random = Asym + xmid + scal ~ 1 | Plot,
+                 MaxIter = 20, M = 10, n.chains = 3,
+                 show.convergence = FALSE, verbose = FALSE)
+  expect_equal(fit2$res$n.chains, 3L)
+  expect_true(is.finite(fit2$res$loglik))
+})

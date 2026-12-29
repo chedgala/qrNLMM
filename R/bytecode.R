@@ -224,3 +224,90 @@ extract_nlmodel_bc <- function(nlmodel, d, q, nc, formula_info = NULL) {
   }
   NULL
 }
+
+compile_grad_bytecode <- function(expr_chr, d, q, nc = 0L) {
+  if (!is.character(expr_chr) || length(expr_chr) != 1L || !nzchar(trimws(expr_chr))) {
+    return(NULL)
+  }
+  ast <- tryCatch(str2lang(expr_chr), error = function(e) NULL)
+  if (is.null(ast)) return(NULL)
+
+  # Map indexed references to plain symbols so stats::D() can differentiate
+  to_named <- function(node) {
+    if (is.call(node)) {
+      if (is.symbol(node[[1L]]) && identical(as.character(node[[1L]]), "[")) {
+        if (is.symbol(node[[2L]])) {
+          vn <- as.character(node[[2L]])
+          na <- length(node) - 1L
+          if (vn == "fixed" && na == 2L && is.numeric(node[[3L]])) {
+            return(as.name(paste0("fx_var_", as.integer(node[[3L]]))))
+          }
+          if (vn == "random" && na == 2L && is.numeric(node[[3L]])) {
+            return(as.name(paste0("rn_var_", as.integer(node[[3L]]))))
+          }
+          if (vn == "covar") {
+            idx_n <- if (na == 2L) node[[3L]] else if (na == 3L && identical(as.character(node[[3L]]), "")) node[[4L]] else NULL
+            if (!is.null(idx_n) && is.numeric(idx_n)) {
+              return(as.name(paste0("cv_var_", as.integer(idx_n))))
+            }
+          }
+        }
+      }
+      fn <- node[[1L]]
+      args <- lapply(as.list(node)[-1L], to_named)
+      return(as.call(c(list(fn), args)))
+    }
+    node
+  }
+
+  to_indexed <- function(node) {
+    if (is.symbol(node)) {
+      nm <- as.character(node)
+      if (grepl("^fx_var_[0-9]+$", nm)) {
+        return(str2lang(paste0("fixed[", sub("^fx_var_", "", nm), "]")))
+      }
+      if (grepl("^rn_var_[0-9]+$", nm)) {
+        return(str2lang(paste0("random[", sub("^rn_var_", "", nm), "]")))
+      }
+      if (grepl("^cv_var_[0-9]+$", nm)) {
+        return(str2lang(paste0("covar[", sub("^cv_var_", "", nm), "]")))
+      }
+      return(node)
+    }
+    if (is.call(node)) {
+      fn <- node[[1L]]
+      args <- lapply(as.list(node)[-1L], to_indexed)
+      return(as.call(c(list(fn), args)))
+    }
+    node
+  }
+
+  named_ast <- to_named(ast)
+  ops_all <- integer(0L)
+  args_all <- integer(0L)
+  consts_all <- numeric(0L)
+  op_starts <- integer(d + 1L)
+  const_starts <- integer(d + 1L)
+
+  for (r in seq_len(d)) {
+    d_ast <- tryCatch(stats::D(named_ast, paste0("fx_var_", r)), error = function(e) NULL)
+    if (is.null(d_ast)) return(NULL)
+    idx_ast <- to_indexed(d_ast)
+    d_chr <- paste(deparse(idx_ast, width.cutoff = 500L), collapse = " ")
+    bc_r <- compile_exprNL_bytecode(d_chr, d = d, q = q, nc = nc)
+    if (is.null(bc_r)) return(NULL)
+    ops_all <- c(ops_all, bc_r$ops)
+    args_all <- c(args_all, bc_r$args)
+    consts_all <- c(consts_all, bc_r$consts)
+    op_starts[r + 1L] <- length(ops_all)
+    const_starts[r + 1L] <- length(consts_all)
+  }
+
+  list(
+    ops = as.integer(ops_all),
+    args = as.integer(args_all),
+    consts = as.double(consts_all),
+    op_starts = as.integer(op_starts),
+    const_starts = as.integer(const_starts)
+  )
+}

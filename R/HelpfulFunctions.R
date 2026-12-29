@@ -186,16 +186,42 @@ MElim <- function(q) {
 # ESTIMATED MARGINAL LOG-LIKELIHOOD (Log-space Importance Sampling)
 ####################################################################
 
-logveroIS <- function(beta, sigmae, D, y, x, covar, nj, bi, bibi, MIS,
-                      n, d, q, p, n.covar, nlmodel = nlmodel, bc = NULL) {
+logveroIS <- function(beta, sigmae, D, y, x, covar, nj, bi, bibi, MIS = 2000L,
+                      n, d, q, p, n.covar, nlmodel = nlmodel, bc = NULL, df_t = 5.0) {
+  D_m <- 0.5 * (as.matrix(D) + t(as.matrix(D)))
+  storage.mode(D_m) <- "double"
+  nj_int <- as.integer(nj)
+  ends <- cumsum(nj_int)
+  starts_0 <- as.integer(c(0L, ends[-n]))
+
+  if (!is.null(bc)) {
+    invD <- chol2inv(.chol_psd(D_m, jitter = 1e-10))
+    storage.mode(invD) <- "double"
+    bi_c <- t(matrix(as.double(bi), nrow = n, ncol = q))
+    if (length(dim(bibi)) == 3L && all(dim(bibi) == c(n, q, q))) {
+      bb_c <- aperm(bibi, c(2L, 3L, 1L))
+    } else {
+      bb_c <- array(as.double(bibi), dim = c(q, q, n))
+    }
+    storage.mode(bb_c) <- "double"
+    cov_c <- if (n.covar > 0L) {
+      cm <- as.matrix(covar); storage.mode(cm) <- "double"; cm
+    } else {
+      numeric(0L)
+    }
+    return(.Call(
+      C_qrnlmm_logvero_is,
+      as.double(y), as.double(x), cov_c, as.integer(n.covar),
+      starts_0, nj_int,
+      as.double(beta), as.double(sigmae), D_m, invD,
+      bi_c, bb_c, as.double(p), as.integer(MIS), as.double(df_t),
+      list(bc$ops, bc$args, bc$consts)
+    ))
+  }
+
   logvero <- 0
   bi <- matrix(data = bi, nrow = n, ncol = q)
-  D <- as.matrix(D)
   log_c <- log(p * (1 - p) / sigmae)
-  beta_dbl <- as.double(beta)
-  nc_int <- as.integer(n.covar)
-
-  # Normalize bibi to shape (n, q, q)
   bibi_arr <- if (length(dim(bibi)) == 4L) {
     array(bibi, dim = c(n, q, q))
   } else if (length(dim(bibi)) == 3L) {
@@ -207,15 +233,8 @@ logveroIS <- function(beta, sigmae, D, y, x, covar, nj, bi, bibi, MIS,
   for (j in seq_len(n)) {
     idx <- (sum(nj[1:j - 1]) + 1L):(sum(nj[1:j]))
     y1 <- y[idx]
-    x1_vec <- as.double(x[idx])
-    x1 <- matrix(x1_vec, ncol = 1L)
-    if (n.covar > 0L) {
-      cov1 <- matrix(as.double(covar[idx, ]), ncol = n.covar)
-      cov1_bc <- cov1
-    } else {
-      cov1 <- NULL
-      cov1_bc <- numeric(0L)
-    }
+    x1 <- matrix(as.double(x[idx]), ncol = 1L)
+    cov1 <- if (n.covar > 0L) matrix(as.double(covar[idx, ]), ncol = n.covar) else NULL
 
     bibij <- matrix(bibi_arr[j, , ], nrow = q, ncol = q)
     E_bi <- bi[j, ]
@@ -225,29 +244,19 @@ logveroIS <- function(beta, sigmae, D, y, x, covar, nj, bi, bibi, MIS,
     V_bi_pd <- crossprod(L_V)
     Bgen <- rmvnorm(n = MIS, mean = E_bi, sigma = V_bi_pd)
 
-    if (!is.null(bc)) {
-      log_den <- vapply(seq_len(MIS), function(l) {
-        mu_l <- .Call(C_qrnlmm_eval_bc, x1_vec, beta_dbl, as.double(Bgen[l, ]),
-                      cov1_bc, nc_int, bc$ops, bc$args, bc$consts)
-        r_scaled <- (y1 - mu_l) / sigmae
-        nj[j] * log_c - sum(r_scaled * (p - (r_scaled < 0)))
-      }, numeric(1L))
-    } else {
-      log_den <- vapply(seq_len(MIS), function(l) {
-        mu_l <- if (n.covar > 0L) {
-          as.numeric(nlmodel(x1, beta, Bgen[l, ], cov1))
-        } else {
-          as.numeric(nlmodel(x1, beta, Bgen[l, ]))
-        }
-        r_scaled <- (y1 - mu_l) / sigmae
-        nj[j] * log_c - sum(r_scaled * (p - (r_scaled < 0)))
-      }, numeric(1L))
-    }
+    log_den <- vapply(seq_len(MIS), function(l) {
+      mu_l <- if (n.covar > 0L) {
+        as.numeric(nlmodel(x1, beta, Bgen[l, ], cov1))
+      } else {
+        as.numeric(nlmodel(x1, beta, Bgen[l, ]))
+      }
+      r_scaled <- (y1 - mu_l) / sigmae
+      nj[j] * log_c - sum(r_scaled * (p - (r_scaled < 0)))
+    }, numeric(1L))
 
-    log_prior <- dmvnorm(x = Bgen, mean = rep(0, q), sigma = D, log = TRUE)
+    log_prior <- dmvnorm(x = Bgen, mean = rep(0, q), sigma = D_m, log = TRUE)
     log_prop <- dmvnorm(x = Bgen, mean = E_bi, sigma = V_bi_pd, log = TRUE)
     log_w <- log_den + log_prior - log_prop
-
     m_max <- max(log_w)
     logvero <- logvero + m_max + log(mean(exp(log_w - m_max)))
   }
