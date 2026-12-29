@@ -1,15 +1,27 @@
 \name{QRNLMM}
 \alias{QRNLMM}
-%- Also NEED an '\alias' for EACH other topic documented here.
+\alias{QRNLMM.default}
+\alias{QRNLMM.formula}
 \title{
 Quantile Regression for Nonlinear Mixed-Effects Models
 }
 \description{
-Performs a quantile regression for a NLMEM using the Stochastic-Approximation of the EM Algorithm (SAEM) for an unique or a set of quantiles.
+Performs a quantile regression for a NLMEM using the Stochastic Approximation
+of the EM Algorithm (SAEM) for a single quantile or a set of quantiles. Supports
+both the classic \code{exprNL} interface and a Pinheiro & Bates
+(\code{nlme}-style) formula interface including \code{stats::SS*} self-starting
+curves.
 }
 \usage{
-QRNLMM(y,x,groups,initial,exprNL,covar=NA,p=0.5,precision=0.0001,MaxIter=500,
-       M=20,cp=0.25,beta=NA,sigma=NA,Psi=NA,show.convergence=TRUE,CI=95,verbose=TRUE)
+QRNLMM(y, ...)
+
+\method{QRNLMM}{default}(y, x, groups, initial, exprNL, covar = NA, p = 0.5,
+       precision = 0.0001, MaxIter = 500, M = 20, cp = 0.25,
+       beta = NA, sigma = NA, Psi = NA, show.convergence = TRUE,
+       CI = 95, verbose = TRUE, ...)
+
+\method{QRNLMM}{formula}(model, data = NULL, fixed, random, groups = NULL,
+       start = NULL, subset, na.action = stats::na.omit, ...)
 }
 %- maybe also 'usage' for other objects documented here.
 \arguments{
@@ -64,6 +76,47 @@ Confidence to be used for the Confidence Interval when a grid of quantiles is pr
 }
   \item{verbose}{
 if \code{TRUE}, an output summary is printed.
+}
+  \item{model}{
+a two-sided nonlinear model formula in the style of \code{\link[nlme]{nlme}}
+(e.g., \code{weight ~ Asym / (1 + exp((xmid - Time) / scal))} or
+\code{weight ~ SSlogis(Time, Asym, xmid, scal)}). Supported \code{stats}
+self-starting functions are \code{SSlogis}, \code{SSasymp}, \code{SSasympOff},
+\code{SSasympOrig}, \code{SSbiexp}, \code{SSfol}, \code{SSfpl},
+\code{SSgompertz}, \code{SSmicmen}, and \code{SSweibull}.
+}
+  \item{data}{
+an optional data frame containing the variables named in \code{model},
+\code{fixed}, \code{random}, and \code{groups}.
+}
+  \item{fixed}{
+a two-sided formula or list of two-sided formulas specifying the fixed-effects
+sub-model for each nonlinear parameter (e.g.,
+\code{Asym + xmid + scal ~ 1} or \code{list(Asym ~ Variety, xmid + scal ~ 1)}).
+}
+  \item{random}{
+a formula (or list of formulas) specifying random intercepts per nonlinear
+parameter and a single grouping factor (e.g.,
+\code{Asym + xmid + scal ~ 1 | Plot}, \code{~ 1 | Plot}, or
+\code{Asym + xmid ~ 1} paired with \code{groups}). Nested multi-level grouping
+(e.g., \code{| a/b}) is not supported.
+}
+  \item{start}{
+numeric vector (optionally named) of starting values for the fixed effects in
+\code{QRNLMM.formula}. May be omitted for bare \code{stats::SS*} models with
+intercept-only \code{fixed}, in which case \code{\link[stats]{getInitial}} is
+used.
+}
+  \item{subset}{
+an optional vector specifying a subset of observations to be used in fitting.
+}
+  \item{na.action}{
+a function indicating what should happen when the data contain \code{NA}s.
+Defaults to \code{\link[stats]{na.omit}}.
+}
+  \item{\dots}{
+additional arguments passed to \code{QRNLMM.default} when calling
+\code{QRNLMM.formula}.
 }
 }
 \details{
@@ -164,6 +217,27 @@ If a grid of quantiles was provided, the result is a list of the same dimension 
 #Using the Soybean data
 
 data(Soybean)
+
+# Pinheiro & Bates (nlme-style) formula interface with SSlogis
+fit_ss <- QRNLMM(
+  weight ~ SSlogis(Time, Asym, xmid, scal),
+  data   = Soybean,
+  fixed  = Asym + xmid + scal ~ 1,
+  random = Asym + xmid + scal ~ 1 | Plot
+)
+
+# Formula interface with covariate on Asym (no manual dummy coding needed)
+fit_cov <- QRNLMM(
+  weight ~ Asym / (1 + exp((xmid - Time) / scal)),
+  data   = Soybean,
+  fixed  = list(Asym ~ Variety, xmid + scal ~ 1),
+  random = Asym + xmid + scal ~ 1 | Plot,
+  start  = c(18, 3, 54, 8),
+  p      = c(0.25, 0.50, 0.75),
+  MaxIter = 200
+)
+
+# Classic exprNL interface
 attach(Soybean)
 
 #################################

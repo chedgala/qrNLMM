@@ -180,24 +180,34 @@ countCharOccurrences2 <- function(char, s) {
   (nchar(s) - nchar(s2)) / ll
 }
 
-countall <- function(s) {
-  frecF <- frecR <- frecC <- numeric(10L)
-  for (i in seq_len(10L)) {
-    frecF[i] <- countCharOccurrences2(paste0("fixed[", i, "]"), s)
-    frecR[i] <- countCharOccurrences2(paste0("random[", i, "]"), s)
-    frecC[i] <- countCharOccurrences2(paste0("covar[", i, "]"), s)
+count_indexed_var <- function(var_name, s, with_comma = FALSE) {
+  pat <- if (with_comma) {
+    paste0("\\b", var_name, "\\[,([0-9]+)\\]")
+  } else {
+    paste0("\\b", var_name, "\\[([0-9]+)\\]")
   }
-  c(sum(frecF > 0), sum(frecR > 0), sum(frecC > 0))
+  matches <- regmatches(s, gregexpr(pat, s, perl = TRUE))[[1L]]
+  if (length(matches) == 0L) return(0L)
+  idx <- as.integer(sub(pat, "\\1", matches, perl = TRUE))
+  length(unique(idx))
+}
+
+countall <- function(s) {
+  s_chr <- paste(as.character(s), collapse = " ")
+  c(
+    count_indexed_var("fixed", s_chr, FALSE),
+    count_indexed_var("random", s_chr, FALSE),
+    count_indexed_var("covar", s_chr, FALSE)
+  )
 }
 
 countall2 <- function(s) {
-  frecF <- frecR <- frecC <- numeric(10L)
-  for (i in seq_len(10L)) {
-    frecF[i] <- countCharOccurrences2(paste0("fixed[", i, "]"), s)
-    frecR[i] <- countCharOccurrences2(paste0("random[", i, "]"), s)
-    frecC[i] <- countCharOccurrences2(paste0("covar[,", i, "]"), s)
-  }
-  c(sum(frecF > 0), sum(frecR > 0), sum(frecC > 0))
+  s_chr <- paste(as.character(s), collapse = " ")
+  c(
+    count_indexed_var("fixed", s_chr, FALSE),
+    count_indexed_var("random", s_chr, FALSE),
+    count_indexed_var("covar", s_chr, TRUE)
+  )
 }
 
 validate_str <- function(prueba) {

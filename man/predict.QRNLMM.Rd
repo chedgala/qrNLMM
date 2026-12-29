@@ -11,8 +11,8 @@ Takes a fitted object produced by \code{QRNLMM()} and produces predictions given
 }
 
 \usage{
-
-\method{predict}{QRNLMM}(object,x = NULL,groups = NULL,covar = NULL, y = NULL,MC = 1000,...)
+\method{predict}{QRNLMM}(object, x = NULL, groups = NULL, covar = NULL,
+        y = NULL, MC = 1000, newdata = NULL, ...)
 }
 %- maybe also 'usage' for other objects documented here.
 \arguments{
@@ -33,6 +33,10 @@ the response vector of dimension \eqn{N} where \eqn{N} is the total of observati
 }
 \item{MC}{
 number of MC replicates for the computation of new individual values (only when \code{y} is provided). By default \code{MC = 1000}. See details.
+}
+\item{newdata}{
+optional \code{data.frame} containing predictors, grouping variable, and any
+covariates for models fitted via \code{\link{QRNLMM.formula}}.
 }
 
 \item{\dots}{

@@ -1,13 +1,37 @@
 predict.QRNLMM <- function(object, x = NULL, groups = NULL, covar = NULL,
-                           y = NULL, MC = 1000, ...) {
+                           y = NULL, MC = 1000, newdata = NULL, ...) {
   thin <- 5L
 
   if (!inherits(object, "QRNLMM")) {
     stop("The object must be an object of class 'QRNLMM'.")
   }
 
+  # Optional newdata interface for models fitted via QRNLMM.formula()
+  if (!is.null(newdata)) {
+    if (!is.data.frame(newdata)) {
+      stop("'newdata' must be a data.frame.")
+    }
+    finfo <- if (is_multi_qrnlmm(object)) {
+      attr(object, "formula_info")
+    } else {
+      object$formula_info
+    }
+    if (is.null(finfo)) {
+      stop("'newdata' is supported only for models fitted via QRNLMM.formula(). Otherwise supply 'x', 'groups', and (if applicable) 'covar'.")
+    }
+    x <- newdata[[finfo$x_var]]
+    if (is.null(groups)) {
+      groups <- newdata[[finfo$group_var]]
+    }
+    cov_built <- build_covar_from_newdata(newdata, finfo)
+    covar <- if (is.matrix(cov_built)) cov_built else NULL
+    if (is.null(y) && !is.null(x) && !is.null(groups)) {
+      # proceed to Scenario 2
+    }
+  }
+
   # Scenario 1: No newdata -> return fitted values for original dataset
-  if (is.null(x) && is.null(groups) && is.null(covar) && is.null(y)) {
+  if (is.null(newdata) && is.null(x) && is.null(groups) && is.null(covar) && is.null(y)) {
     message("NOTE: No newdata provided. Returning fitted values for original dataset.")
 
     if (is.null(object$res$beta)) {

@@ -1,6 +1,19 @@
 # qrNLMM 4.1
 
 ## New Features
+- Added a Pinheiro & Bates (`nlme::nlme`-style) S3 formula interface
+  `QRNLMM.formula(model, data, fixed, random, groups, start, subset, na.action, ...)`
+  that translates nonlinear formulas, parameter-level covariates (including
+  factors and interactions via `model.matrix()`), and all 10 `stats::SS*`
+  self-starting models (`SSlogis`, `SSasymp`, `SSasympOff`, `SSasympOrig`,
+  `SSbiexp`, `SSfol`, `SSfpl`, `SSgompertz`, `SSmicmen`, `SSweibull`) into
+  `exprNL`, with automatic `stats::getInitial()` starting values when
+  applicable, while keeping `QRNLMM.default(..., exprNL)` 100% backward
+  compatible.
+- Added `newdata` support to `predict.QRNLMM()` for models fitted via
+  `QRNLMM.formula()` (preserving factor levels via stored `xlev`).
+- Generalized `countall()` and `countall2()` via regex to remove the previous
+  10-parameter cap.
 - Added S3 methods `logLik()`, `AIC()`, `BIC()`, `extractAIC()`, and `nobs()`
   for `"QRNLMM"` objects (supporting single-quantile fits, multi-quantile fits,
   and multi-model comparisons via `AIC(m1, m2)` and `BIC(m1, m2)`).

@@ -1,8 +1,24 @@
-QRNLMM <- function(y, x, groups, initial, exprNL, covar = NA, p = 0.5,
-                   precision = 0.0001, MaxIter = 500, M = 20, cp = 0.25,
-                   beta = NA, sigma = NA, Psi = NA,
-                   show.convergence = TRUE, CI = 95,
-                   verbose = TRUE) {
+QRNLMM <- function(y, ...) {
+  if (missing(y)) {
+    mc <- match.call()
+    if (!is.null(mc$model)) {
+      mc[[1L]] <- QRNLMM.formula
+      return(eval(mc, parent.frame()))
+    }
+    if (!is.null(mc$formula)) {
+      names(mc)[names(mc) == "formula"] <- "model"
+      mc[[1L]] <- QRNLMM.formula
+      return(eval(mc, parent.frame()))
+    }
+  }
+  UseMethod("QRNLMM")
+}
+
+QRNLMM.default <- function(y, x, groups, initial, exprNL, covar = NA, p = 0.5,
+                           precision = 0.0001, MaxIter = 500, M = 20, cp = 0.25,
+                           beta = NA, sigma = NA, Psi = NA,
+                           show.convergence = TRUE, CI = 95,
+                           verbose = TRUE, ...) {
   val <- validate_qrnlmm_inputs(
     y = y, x = x, groups = groups, initial = initial, exprNL = exprNL,
     covar = covar, p = p, precision = precision, MaxIter = MaxIter, M = M,

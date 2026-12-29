@@ -3,6 +3,8 @@ export(group.plot)
 export(group.lines)
 export(group.points)
 
+S3method(QRNLMM, default)
+S3method(QRNLMM, formula)
 S3method(predict, QRNLMM)
 S3method(AIC, QRNLMM)
 S3method(BIC, QRNLMM)
@@ -16,7 +18,8 @@ importFrom(mvtnorm, rmvnorm)
 importFrom(mvtnorm, dmvnorm)
 importFrom("graphics", "abline", "axis", "lines", "matlines", "matplot",
            "matpoints", "par", "plot", "polygon", "title")
-importFrom("stats", "AIC", "BIC", "deriv", "extractAIC", "logLik", "nobs",
-           "optim", "plot.ts", "pnorm", "qnorm", "quantile", "runif",
-           "smooth.spline")
+importFrom("stats", ".getXlevels", "AIC", "BIC", "as.formula", "deriv",
+           "extractAIC", "getInitial", "logLik", "model.frame", "model.matrix",
+           "model.response", "na.omit", "nobs", "optim", "plot.ts", "pnorm",
+           "qnorm", "quantile", "runif", "smooth.spline", "terms")
 importFrom("utils", "head", "setTxtProgressBar", "txtProgressBar")
