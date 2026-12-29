@@ -6,7 +6,18 @@
 - Compiled code checks (`line endings`, `pragmas`, `compilation flags`, `compiled code`), S3 registration, PDF manual, and `testthat` (147 passing assertions) all returned `OK`.
 
 ### Win-Builder (`R-devel`)
-- Re-check uploaded for the updated pure-C99 bytecode VM build (results pending verification).
+- `R Under development (unstable) (2026-12-27 r91164 ucrt)`, Windows Server 2022 x64 (build 20348), `gcc 14.3.0`
+- Checked: `2026-12-29 14:22:13 UTC`
+- Log: `https://win-builder.r-project.org/YKoJ25ZteSEv/00check.log`
+- `0 errors | 0 warnings | 1 note`
+- Note:
+  ```
+  Possibly misspelled words in DESCRIPTION:
+    Galarza (15:58)
+    Lachos (16:18)
+    Louzada (16:5)
+  ```
+  These are author surnames from the cited methodological paper: Galarza, Castro, Louzada, and Lachos (2020) `<doi:10.1007/s00362-018-0988-y>`. All compiled-code checks (`line endings`, `pragmas`, `compilation flags`, `stripping debug symbols`, `compiled code`), tests, PDF manual, and HTML manual returned `OK`.
 
 ## Reverse dependencies
 - There are `0` CRAN reverse dependencies for `qrNLMM` (`tools::package_dependencies("qrNLMM", reverse = TRUE)`).
