@@ -193,7 +193,11 @@ QRNLMM.default <- function(y, x, groups, initial, exprNL, covar = NA, p = 0.5,
       residuals = fitted.values - y,
       time = out$res$time,
       nobs = n_obs,
-      npar = npar
+      npar = npar,
+      nsubj = length(nj),
+      MaxIter = MaxIter,
+      M = M,
+      cp = cp
     )
 
     obj.out <- list(conv = out$conv, res = res)
@@ -248,7 +252,11 @@ QRNLMM.default <- function(y, x, groups, initial, exprNL, covar = NA, p = 0.5,
       residuals = fitted.values - y,
       time = out$res$time,
       nobs = n_obs,
-      npar = npar
+      npar = npar,
+      nsubj = length(nj),
+      MaxIter = MaxIter,
+      M = M,
+      cp = cp
     )
 
     obj.out[[k]] <- list(conv = out$conv, res = res)

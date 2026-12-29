@@ -5,13 +5,20 @@
 \alias{extractAIC.QRNLMM}
 \alias{logLik.QRNLMM}
 \alias{nobs.QRNLMM}
+\alias{coef.QRNLMM}
+\alias{fitted.QRNLMM}
+\alias{residuals.QRNLMM}
+\alias{print.QRNLMM}
+\alias{summary.QRNLMM}
+\alias{print.summary.QRNLMM}
+\alias{plot.QRNLMM}
 \title{
-Model Selection and Extractor Methods for QRNLMM Objects
+S3 Methods for QRNLMM Objects
 }
 \description{
-S3 methods to extract the log-likelihood, number of observations, and
-information criteria (\code{AIC}, \code{BIC}, and \code{extractAIC}) from models
-fitted by \code{\link{QRNLMM}}.
+Standard S3 methods for printing, summarizing, plotting, and extracting
+coefficients, fitted values, residuals, log-likelihoods, and information
+criteria from models fitted by \code{\link{QRNLMM}}.
 }
 \usage{
 \method{logLik}{QRNLMM}(object, ...)
@@ -23,10 +30,25 @@ fitted by \code{\link{QRNLMM}}.
 \method{AIC}{QRNLMM}(object, ..., k = 2)
 
 \method{BIC}{QRNLMM}(object, ...)
+
+\method{coef}{QRNLMM}(object, ...)
+
+\method{fitted}{QRNLMM}(object, ...)
+
+\method{residuals}{QRNLMM}(object, ...)
+
+\method{print}{QRNLMM}(x, digits = 5, ...)
+
+\method{summary}{QRNLMM}(object, ...)
+
+\method{print}{summary.QRNLMM}(x, digits = 5, ...)
+
+\method{plot}{QRNLMM}(x, which = c("convergence", "quantiles"), CI = 95, ...)
 }
 \arguments{
-  \item{object, fit}{
-a fitted object of class \code{"QRNLMM"}.
+  \item{object, fit, x}{
+a fitted object of class \code{"QRNLMM"} (or \code{"summary.QRNLMM"} for
+\code{print.summary.QRNLMM}).
 }
   \item{scale}{
 unused; included for consistency with \code{\link[stats]{extractAIC}}.
@@ -34,6 +56,17 @@ unused; included for consistency with \code{\link[stats]{extractAIC}}.
   \item{k}{
 numeric; the penalty per parameter to be used in the AIC formula (default
 \code{k = 2}).
+}
+  \item{digits}{
+integer; number of decimal places for printed numeric output.
+}
+  \item{which}{
+character; \code{"convergence"} (default) plots SAEM parameter traces, or
+\code{"quantiles"} plots parameter profiles with confidence bands for
+multi-quantile fits.
+}
+  \item{CI}{
+confidence level (in \code{(0, 100)}) for quantile profile bands. Default = 95.
 }
   \item{\dots}{
 optionally, additional single-quantile \code{"QRNLMM"} objects for model
@@ -54,13 +87,21 @@ comparison in \code{AIC} and \code{BIC}; ignored by other methods.
   (single-quantile fit) or named numeric vector (multi-quantile fit). When
   multiple single-quantile objects are supplied, a \code{data.frame} with
   columns \code{df} and \code{AIC} (or \code{BIC}).}
+  \item{\code{coef}}{Named numeric vector (single quantile) or matrix of fixed
+  effects with one column per quantile (multi-quantile).}
+  \item{\code{fitted}, \code{residuals}}{Numeric vector (single quantile) or
+  \code{data.frame} with one column per quantile (multi-quantile).}
+  \item{\code{print}, \code{print.summary.QRNLMM}, \code{plot}}{Return the input
+  object invisibly.}
+  \item{\code{summary}}{An object of class \code{"summary.QRNLMM"}.}
 }
 }
 \seealso{
 \code{\link{QRNLMM}}, \code{\link{predict.QRNLMM}},
 \code{\link[stats]{AIC}}, \code{\link[stats]{BIC}},
 \code{\link[stats]{extractAIC}}, \code{\link[stats]{logLik}},
-\code{\link[stats]{nobs}}
+\code{\link[stats]{nobs}}, \code{\link[stats]{coef}},
+\code{\link[stats]{fitted}}, \code{\link[stats]{residuals}}
 }
 \examples{
 \dontrun{
@@ -71,12 +112,18 @@ exprNL <- expression((fixed[1] + random[1]) /
 initial <- c(max(Soybean$weight), 0.6 * max(Soybean$weight),
              0.73 * max(Soybean$weight))
 m1 <- QRNLMM(Soybean$weight, Soybean$Time, Soybean$Plot, initial, exprNL,
-             MaxIter = 50, verbose = FALSE)
+             MaxIter = 50, show.convergence = FALSE, verbose = FALSE)
+print(m1)
+summary(m1)
+coef(m1)
+head(fitted(m1))
+head(residuals(m1))
 logLik(m1)
 nobs(m1)
 extractAIC(m1)
 AIC(m1)
 BIC(m1)
+plot(m1, which = "convergence")
 }
 }
 \keyword{methods}

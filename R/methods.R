@@ -35,6 +35,12 @@ get_qrnlmm_nobs <- function(res) {
   NA_integer_
 }
 
+get_qrnlmm_nsubj <- function(res) {
+  if (!is.null(res$nsubj)) return(as.integer(res$nsubj))
+  if (!is.null(res$weights)) return(nrow(as.matrix(res$weights)))
+  NA_integer_
+}
+
 get_qrnlmm_qlabels <- function(object) {
   ps <- vapply(seq_along(object), function(k) {
     pk <- object[[k]]$res$p
@@ -150,4 +156,217 @@ BIC.QRNLMM <- function(object, ...) {
   res_df <- data.frame(df = dfs, BIC = vals)
   row.names(res_df) <- make.unique(as.character(Call[-1L]))
   res_df
+}
+
+coef.QRNLMM <- function(object, ...) {
+  if (is_multi_qrnlmm(object)) {
+    qlabels <- get_qrnlmm_qlabels(object)
+    bnames <- rownames(object[[1L]]$res$table)
+    if (is.null(bnames)) bnames <- paste("beta", seq_along(object[[1L]]$res$beta))
+    mat <- vapply(object, function(m) as.numeric(m$res$beta), numeric(length(object[[1L]]$res$beta)))
+    if (!is.matrix(mat)) mat <- matrix(mat, nrow = 1L)
+    rownames(mat) <- bnames
+    colnames(mat) <- qlabels
+    return(mat)
+  }
+  b <- as.numeric(object$res$beta)
+  bnames <- rownames(object$res$table)
+  if (is.null(bnames)) bnames <- paste("beta", seq_along(b))
+  names(b) <- bnames
+  b
+}
+
+fitted.QRNLMM <- function(object, ...) {
+  if (is_multi_qrnlmm(object)) {
+    df <- as.data.frame(lapply(object, function(m) as.numeric(m$res$fitted.values)))
+    colnames(df) <- get_qrnlmm_qlabels(object)
+    return(df)
+  }
+  as.numeric(object$res$fitted.values)
+}
+
+residuals.QRNLMM <- function(object, ...) {
+  if (is_multi_qrnlmm(object)) {
+    df <- as.data.frame(lapply(object, function(m) as.numeric(m$res$residuals)))
+    colnames(df) <- get_qrnlmm_qlabels(object)
+    return(df)
+  }
+  as.numeric(object$res$residuals)
+}
+
+print.QRNLMM <- function(x, digits = 5, ...) {
+  cat("Quantile Regression for Nonlinear Mixed-Effects Model (QRNLMM)\n")
+  if (is_multi_qrnlmm(x)) {
+    ps <- vapply(x, function(m) m$res$p, numeric(1L))
+    r1 <- x[[1L]]$res
+    cat(sprintf("Quantiles: %s | Subjects: %d | Observations: %d\n\n",
+                paste(format(ps), collapse = ", "), get_qrnlmm_nsubj(r1), get_qrnlmm_nobs(r1)))
+    cat("Fixed effects:\n")
+    print(round(coef.QRNLMM(x), digits))
+    cat("\nCriteria:\n")
+    tbl <- data.frame(
+      sigma = vapply(x, function(m) round(m$res$sigma, digits), numeric(1L)),
+      Loglik = vapply(x, function(m) round(m$res$loglik, 3), numeric(1L)),
+      AIC = vapply(x, function(m) round(m$res$AIC, 3), numeric(1L)),
+      BIC = vapply(x, function(m) round(m$res$BIC, 3), numeric(1L)),
+      iter = vapply(x, function(m) as.integer(m$res$iter), integer(1L))
+    )
+    rownames(tbl) <- get_qrnlmm_qlabels(x)
+    print(tbl)
+  } else {
+    r <- x$res
+    cat(sprintf("Quantile: %s | Subjects: %d | Observations: %d\n",
+                format(r$p), get_qrnlmm_nsubj(r), get_qrnlmm_nobs(r)))
+    cat(sprintf("Iterations: %d | sigma: %s | Loglik: %.3f | AIC: %.3f | BIC: %.3f\n\n",
+                r$iter, format(round(r$sigma, digits)), r$loglik, r$AIC, r$BIC))
+    cat("Fixed effects:\n")
+    print(round(coef.QRNLMM(x), digits))
+  }
+  invisible(x)
+}
+
+summary.QRNLMM <- function(object, ...) {
+  out <- list(
+    multi = is_multi_qrnlmm(object),
+    call = if (is_multi_qrnlmm(object)) attr(object, "call") else object$call,
+    object = object
+  )
+  class(out) <- "summary.QRNLMM"
+  out
+}
+
+print.summary.QRNLMM <- function(x, digits = 5, ...) {
+  obj <- x$object
+  cat("---------------------------------------------------\n")
+  cat("Quantile Regression for Nonlinear Mixed Model\n")
+  cat("---------------------------------------------------\n")
+  if (!is.null(x$call)) {
+    cat("Call:\n")
+    print(x$call)
+    cat("\n")
+  }
+  items <- if (x$multi) obj else list(obj)
+  for (k in seq_along(items)) {
+    r <- items[[k]]$res
+    if (x$multi) cat(sprintf("=== Quantile p = %s ===\n", format(r$p)))
+    else cat(sprintf("Quantile = %s\n", format(r$p)))
+    cat(sprintf("Subjects = %d ; Observations = %d\n\n",
+                get_qrnlmm_nsubj(r), get_qrnlmm_nobs(r)))
+    cat("Fixed effects:\n")
+    print(round(r$table, digits))
+    cat(sprintf("\nsigma = %s\n\n", format(round(r$sigma, digits))))
+    cat("Random effects Variance-Covariance Matrix:\n")
+    print(round(r$Psi, digits))
+    cat("\nModel selection criteria:\n")
+    crit <- round(matrix(c(r$loglik, r$AIC, r$BIC, r$HQ), nrow = 1L,
+                         dimnames = list("Value", c("Loglik", "AIC", "BIC", "HQ"))), 3)
+    print(crit)
+    conv_txt <- if (!is.null(r$MaxIter)) sprintf("%d / %d (converged: %s)", r$iter, r$MaxIter, r$iter < r$MaxIter) else as.character(r$iter)
+    cat(sprintf("\nIterations = %s | Criteria = %s | Time = %.3f %s\n\n",
+                conv_txt, format(round(r$criteria, digits)),
+                as.numeric(r$time), units(r$time)))
+  }
+  invisible(x)
+}
+
+plot.QRNLMM <- function(x, which = c("convergence", "quantiles"), CI = 95, ...) {
+  which <- match.arg(which)
+  multi <- is_multi_qrnlmm(x)
+
+  if (which == "quantiles") {
+    if (!multi || length(x) < 2L) {
+      stop("Quantile profile plots require a multi-quantile 'QRNLMM' object (length >= 2).")
+    }
+    ps <- vapply(x, function(m) as.numeric(m$res$p), numeric(1L))
+    d <- length(x[[1L]]$res$beta)
+    betas <- eps <- matrix(NA_real_, length(ps), d + 1L)
+    for (i in seq_along(ps)) {
+      betas[i, ] <- c(as.numeric(x[[i]]$res$beta), as.numeric(x[[i]]$res$sigma))
+      eps[i, ] <- x[[i]]$res$SE[seq_len(d + 1L)]
+    }
+    z_crit <- qnorm(1 - ((1 - (CI / 100)) / 2))
+    LIMSUP <- t(betas + z_crit * eps)
+    LIMINF <- t(betas - z_crit * eps)
+    labels <- vector("list", d + 1L)
+    for (i in seq_len(d)) labels[[i]] <- bquote(beta[.(i)])
+    labels[[d + 1L]] <- bquote(sigma)
+
+    local({
+      op <- par(mar = c(4, 4.5, 1, 0.5),
+                mfrow = c(ifelse((d + 1L) %% 2L == 0L, (d + 1L) %/% 2L, ((d + 1L) %/% 2L) + 1L), 2L),
+                oma = c(0, 0, 2, 0))
+      on.exit(par(op), add = TRUE)
+
+      for (i in seq_len(d + 1L)) {
+        if (length(ps) < 4L) {
+          ymin <- min(betas[, i], LIMSUP[i, ], LIMINF[i, ])
+          ymax <- max(betas[, i], LIMSUP[i, ], LIMINF[i, ])
+          plot(ps, betas[, i],
+               ylim = c(ymin - 2 * mean(eps[, i]), ymax + 2 * mean(eps[, i])),
+               xaxt = "n", type = "n", xlab = "quantiles", ylab = labels[[i]])
+          axis(side = 1, at = ps)
+          polygon(c(ps, rev(ps)), c(LIMSUP[i, ], rev(LIMINF[i, ])), col = "gray50", border = NA)
+          lines(ps, betas[, i])
+          lines(ps, LIMSUP[i, ])
+          lines(ps, LIMINF[i, ])
+        } else {
+          smoothingSplineU <- smooth.spline(ps, betas[, i] + z_crit * eps[, i], spar = 0.1)
+          smoothingSplineL <- smooth.spline(ps, betas[, i] - z_crit * eps[, i], spar = 0.1)
+          plot(ps, betas[, i], type = "n", xaxt = "n", xlab = "quantiles", lwd = 2,
+               ylim = c(min(smoothingSplineL$y) - 2 * mean(eps[, i]),
+                        max(smoothingSplineU$y) + 2 * mean(eps[, i])),
+               ylab = labels[[i]])
+          axis(side = 1, at = ps)
+          polygon(c(smoothingSplineL$x, rev(smoothingSplineU$x)),
+                  c(smoothingSplineU$y, rev(smoothingSplineL$y)),
+                  col = "gray50", border = NA)
+          lines(ps, betas[, i], type = "l", lwd = 1)
+          lines(smoothingSplineU, lwd = 1)
+          lines(smoothingSplineL, lwd = 1)
+        }
+      }
+      title(paste0("Point estimates and ", CI, "% CI for model parameters"), outer = TRUE)
+    })
+    return(invisible(x))
+  }
+
+  # Convergence trace plots
+  items <- if (multi) x else list(x)
+  for (k in seq_along(items)) {
+    it <- items[[k]]
+    r <- it$res
+    d <- length(r$beta)
+    q <- nrow(as.matrix(r$Psi))
+    ndiag <- (q * (q + 1L)) %/% 2L
+    npar <- d + 1L + ndiag
+    cp_val <- if (!is.null(r$cp)) r$cp else 0.25
+    mi_val <- if (!is.null(r$MaxIter)) r$MaxIter else ncol(it$conv$teta)
+    cpl <- cp_val * mi_val
+
+    conv_labels <- vector("list", npar)
+    for (i in seq_len(d)) conv_labels[[i]] <- bquote(beta[.(i)])
+    conv_labels[[d + 1L]] <- bquote(sigma)
+    for (i in seq_len(ndiag)) conv_labels[[i + d + 1L]] <- bquote(psi[.(i)])
+
+    if (multi && k > 1L && interactive()) {
+      cat("\n-------------------------------\n")
+      cat("Press [ENTER] to see next plot:")
+      readline()
+    }
+    local({
+      op <- par(mar = c(4, 4.5, 1, 0.5),
+                mfrow = c(ifelse(npar %% 3L == 0L, npar %/% 3L, (npar %/% 3L) + 1L), 3L),
+                oma = if (multi) c(0, 0, 2, 0) else c(0, 0, 0, 0))
+      on.exit(par(op), add = TRUE)
+
+      for (i in seq_len(npar)) {
+        plot.ts(it$conv$teta[i, ], xlab = "Iteration", ylab = conv_labels[[i]])
+        abline(v = cpl, lty = 2)
+      }
+      if (multi) {
+        title(paste("Convergence plots for quantile", r$p), outer = TRUE)
+      }
+    })
+  }
+  invisible(x)
 }

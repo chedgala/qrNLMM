@@ -62,9 +62,11 @@ predict.QRNLMM <- function(object, x = NULL, groups = NULL, covar = NULL,
   if (is.null(object$res$beta)) {
     obj <- object[[1L]]
     p <- as.numeric(vapply(object, function(m) m$res$p, numeric(1L)))
+    finfo_bc <- attr(object, "formula_info")
   } else {
     obj <- object
     p <- obj$res$p
+    finfo_bc <- object$formula_info
   }
 
   dqnc <- countall2(
@@ -73,6 +75,7 @@ predict.QRNLMM <- function(object, x = NULL, groups = NULL, covar = NULL,
   d <- dqnc[1L]
   q <- dqnc[2L]
   nc <- dqnc[3L]
+  bc <- extract_nlmodel_bc(obj$res$nlmodel, d = d, q = q, nc = nc, formula_info = finfo_bc)
 
   if (nc > 0L) {
     if (is.null(covar)) stop("Covariates must be provided for the fitted model.")
@@ -129,7 +132,8 @@ predict.QRNLMM <- function(object, x = NULL, groups = NULL, covar = NULL,
                 beta = fit_k$res$beta,
                 sigmae = fit_k$res$sigma,
                 D = Psi_k,
-                nlmodel = obj$res$nlmodel),
+                nlmodel = obj$res$nlmodel,
+                bc = bc),
           nrow = q, ncol = MC
         )
         rand_k <- apply(bmetro[, seq(1L, MC, by = thin), drop = FALSE], 1, mean)

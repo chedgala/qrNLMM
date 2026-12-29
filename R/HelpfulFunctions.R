@@ -39,64 +39,128 @@ densbiv3 <- function(j, bi, beta, sigmae, D, p, y1, x1, cov1, q = q, nj = nj, nl
   as.numeric(dprod * dmvnorm(x = as.numeric(bi), mean = rep(0, q), sigma = as.matrix(D)))
 }
 
+.chol_psd <- function(V, jitter = 1e-10) {
+  V <- as.matrix(V)
+  q <- nrow(V)
+  if (q == 1L) {
+    val <- as.numeric(V[1L, 1L])
+    if (!is.finite(val) || val < jitter) val <- jitter
+    return(matrix(sqrt(val), nrow = 1L, ncol = 1L))
+  }
+  V <- 0.5 * (V + t(V))
+  R <- tryCatch(chol(V), error = function(e) NULL)
+  if (!is.null(R)) return(R)
+  R <- tryCatch(chol(V + diag(jitter, q)), error = function(e) NULL)
+  if (!is.null(R)) return(R)
+  ev <- eigen(V, symmetric = TRUE)
+  vals <- pmax(ev$values, jitter)
+  V_pd <- ev$vectors %*% (vals * t(ev$vectors))
+  V_pd <- 0.5 * (V_pd + t(V_pd))
+  chol(V_pd)
+}
+
 ####################################################################
-# METROPOLIS-HASTINGS SAMPLERS FOR b_i | y_i
+# METROPOLIS-HASTINGS SAMPLERS FOR b_i | y_i (Log-space, symmetric)
 ####################################################################
 
-MHbi3 <- function(j, M, y1, x1, cov1, bi, bibi, d, q, p, nj,
-                  beta = beta, sigmae = sigmae, D = D, nlmodel = nlmodel) {
-  E_bi <- as.numeric(bi)
-  V_bi <- as.matrix(bibi) - E_bi %*% t(E_bi)
-  V_bi <- (V_bi + t(V_bi)) / 2
-  GEN <- matrix(NA_real_, nrow = q, ncol = (M + 1L))
-  count <- 1L
-  GEN[, 1L] <- rmvnorm(n = 1L, mean = E_bi, sigma = V_bi)
+.mh_nlmm_core <- function(M, y1, x1, cov1, bi, bibi, q, p,
+                          beta, sigmae, D, nlmodel, invD = NULL, bc = NULL) {
+  E_bi <- as.double(bi)
+  bibi_m <- matrix(as.double(bibi), nrow = q, ncol = q)
+  if (is.null(invD)) {
+    invD <- chol2inv(.chol_psd(as.matrix(D), jitter = 1e-10))
+  } else {
+    invD <- matrix(as.double(invD), nrow = q, ncol = q)
+  }
+  has_cov <- !is.null(cov1)
+  y_num <- as.double(y1)
+  x_num <- as.double(x1)
 
-  while (count <= M) {
-    cand <- rmvnorm(n = 1L, mean = as.vector(GEN[, count]), sigma = V_bi)
-    c1 <- densbiv3(j = j, bi = cand, beta = beta, sigmae = sigmae, D = D, p = p,
-                   y1 = y1, x1 = x1, cov1 = cov1, q = q, nj = nj, nlmodel = nlmodel) *
-      dmvnorm(x = GEN[, count], mean = as.vector(cand), sigma = V_bi)
-    c2 <- densbiv3(j = j, bi = GEN[, count], beta = beta, sigmae = sigmae, D = D, p = p,
-                   y1 = y1, x1 = x1, cov1 = cov1, q = q, nj = nj, nlmodel = nlmodel) *
-      dmvnorm(x = as.vector(cand), mean = as.vector(GEN[, count]), sigma = V_bi)
-    alfa <- c1 / c2
+  if (!is.null(bc)) {
+    if (has_cov) {
+      cov_mat <- as.matrix(cov1)
+      storage.mode(cov_mat) <- "double"
+      nc_int <- as.integer(ncol(cov_mat))
+    } else {
+      cov_mat <- numeric(0L)
+      nc_int <- 0L
+    }
+    return(.Call(
+      C_qrnlmm_mhbi,
+      as.integer(M), y_num, x_num, cov_mat, nc_int,
+      E_bi, bibi_m, as.double(beta), invD,
+      as.double(sigmae), as.double(p),
+      bc$ops, bc$args, bc$consts
+    ))
+  }
 
-    if (is.nan(alfa)) alfa <- 0.0001
-    if (runif(1L) < min(alfa, 1)) {
-      count <- count + 1L
-      GEN[, count] <- cand
+  V_bi <- bibi_m - tcrossprod(E_bi)
+  V_bi <- 0.5 * (V_bi + t(V_bi))
+  L_V <- .chol_psd(V_bi, jitter = 1e-10)
+  inv_sig <- 1 / as.numeric(sigmae)
+
+  log_target <- function(b) {
+    mu_vec <- if (has_cov) {
+      nlmodel(x_num, beta, b, cov1)
+    } else {
+      nlmodel(x_num, beta, b)
+    }
+    mu_vec <- as.numeric(mu_vec)
+    if (length(mu_vec) != length(y_num) || any(!is.finite(mu_vec))) return(-Inf)
+    r <- (y_num - mu_vec) * inv_sig
+    ll_ald <- -sum(r * (p - (r < 0)))
+    ll_prior <- -0.5 * sum(b * as.numeric(invD %*% b))
+    val <- ll_ald + ll_prior
+    if (!is.finite(val)) -Inf else val
+  }
+
+  GEN <- matrix(NA_real_, nrow = q, ncol = M)
+  cur <- E_bi + as.numeric(rnorm(q) %*% L_V)
+  log_cur <- log_target(cur)
+  accepted <- 0L
+  attempts <- 0L
+  max_attempts <- max(10000L, 500L * as.integer(M))
+
+  while (accepted < M && attempts < max_attempts) {
+    attempts <- attempts + 1L
+    cand <- cur + as.numeric(rnorm(q) %*% L_V)
+    log_cand <- log_target(cand)
+    log_alpha <- log_cand - log_cur
+
+    if (is.nan(log_alpha)) {
+      accept <- runif(1L) < 0.0001
+    } else {
+      accept <- (log_alpha >= 0) || (log(runif(1L)) < log_alpha)
+    }
+
+    if (accept) {
+      cur <- cand
+      log_cur <- log_cand
+      accepted <- accepted + 1L
+      GEN[, accepted] <- cur
     }
   }
-  GEN[, 2L:(M + 1L), drop = FALSE]
+
+  if (accepted < M) {
+    GEN[, (accepted + 1L):M] <- cur
+  }
+  GEN
+}
+
+MHbi3 <- function(j, M, y1, x1, cov1, bi, bibi, d, q, p, nj,
+                  beta = beta, sigmae = sigmae, D = D,
+                  nlmodel = nlmodel, invD = NULL, bc = NULL) {
+  .mh_nlmm_core(M = M, y1 = y1, x1 = x1, cov1 = cov1, bi = bi, bibi = bibi,
+                q = q, p = p, beta = beta, sigmae = sigmae, D = D,
+                nlmodel = nlmodel, invD = invD, bc = bc)
 }
 
 MHbi2 <- function(j, M, y1, x1, cov1, bi, bibi, d, q, p, nj,
-                  beta = beta, sigmae = sigmae, D = D, nlmodel = nlmodel) {
-  E_bi <- as.numeric(bi)
-  V_bi <- as.matrix(bibi) - E_bi %*% t(E_bi)
-  V_bi <- (V_bi + t(V_bi)) / 2
-  GEN <- matrix(NA_real_, nrow = q, ncol = (M + 1L))
-  count <- 1L
-  GEN[, 1L] <- rmvnorm(n = 1L, mean = E_bi, sigma = V_bi)
-
-  while (count <= M) {
-    cand <- rmvnorm(n = 1L, mean = as.vector(GEN[, count]), sigma = V_bi)
-    c1 <- densbiv(j = j, bi = cand, beta = beta, sigmae = sigmae, D = D, p = p,
-                  y1 = y1, x1 = x1, cov1 = cov1, q = q, nj = nj, nlmodel = nlmodel) *
-      dmvnorm(x = GEN[, count], mean = as.vector(cand), sigma = V_bi)
-    c2 <- densbiv(j = j, bi = GEN[, count], beta = beta, sigmae = sigmae, D = D, p = p,
-                  y1 = y1, x1 = x1, cov1 = cov1, q = q, nj = nj, nlmodel = nlmodel) *
-      dmvnorm(x = as.vector(cand), mean = as.vector(GEN[, count]), sigma = V_bi)
-    alfa <- c1 / c2
-
-    if (is.nan(alfa)) alfa <- 0.0001
-    if (runif(1L) < min(alfa, 1)) {
-      count <- count + 1L
-      GEN[, count] <- cand
-    }
-  }
-  GEN[, 2L:(M + 1L), drop = FALSE]
+                  beta = beta, sigmae = sigmae, D = D,
+                  nlmodel = nlmodel, invD = NULL, bc = NULL) {
+  .mh_nlmm_core(M = M, y1 = y1, x1 = x1, cov1 = cov1, bi = bi, bibi = bibi,
+                q = q, p = p, beta = beta, sigmae = sigmae, D = D,
+                nlmodel = nlmodel, invD = invD, bc = bc)
 }
 
 ####################################################################
@@ -123,13 +187,15 @@ MElim <- function(q) {
 ####################################################################
 
 logveroIS <- function(beta, sigmae, D, y, x, covar, nj, bi, bibi, MIS,
-                      n, d, q, p, n.covar, nlmodel = nlmodel) {
+                      n, d, q, p, n.covar, nlmodel = nlmodel, bc = NULL) {
   logvero <- 0
   bi <- matrix(data = bi, nrow = n, ncol = q)
   D <- as.matrix(D)
   log_c <- log(p * (1 - p) / sigmae)
+  beta_dbl <- as.double(beta)
+  nc_int <- as.integer(n.covar)
 
-  # Normalize bibi to shape (1, n, q, q) or (n, q, q)
+  # Normalize bibi to shape (n, q, q)
   bibi_arr <- if (length(dim(bibi)) == 4L) {
     array(bibi, dim = c(n, q, q))
   } else if (length(dim(bibi)) == 3L) {
@@ -141,27 +207,45 @@ logveroIS <- function(beta, sigmae, D, y, x, covar, nj, bi, bibi, MIS,
   for (j in seq_len(n)) {
     idx <- (sum(nj[1:j - 1]) + 1L):(sum(nj[1:j]))
     y1 <- y[idx]
-    x1 <- matrix(x[idx], ncol = 1L)
-    cov1 <- if (n.covar > 0L) matrix(covar[idx, ], ncol = n.covar) else NULL
+    x1_vec <- as.double(x[idx])
+    x1 <- matrix(x1_vec, ncol = 1L)
+    if (n.covar > 0L) {
+      cov1 <- matrix(as.double(covar[idx, ]), ncol = n.covar)
+      cov1_bc <- cov1
+    } else {
+      cov1 <- NULL
+      cov1_bc <- numeric(0L)
+    }
 
     bibij <- matrix(bibi_arr[j, , ], nrow = q, ncol = q)
     E_bi <- bi[j, ]
     V_bi <- bibij - E_bi %*% t(E_bi)
-    V_bi <- (V_bi + t(V_bi)) / 2
-    Bgen <- rmvnorm(n = MIS, mean = E_bi, sigma = V_bi)
+    V_bi <- 0.5 * (V_bi + t(V_bi))
+    L_V <- .chol_psd(V_bi, jitter = 1e-10)
+    V_bi_pd <- crossprod(L_V)
+    Bgen <- rmvnorm(n = MIS, mean = E_bi, sigma = V_bi_pd)
 
-    log_den <- vapply(seq_len(MIS), function(l) {
-      mu_l <- if (n.covar > 0L) {
-        as.numeric(nlmodel(x1, beta, Bgen[l, ], cov1))
-      } else {
-        as.numeric(nlmodel(x1, beta, Bgen[l, ]))
-      }
-      r_scaled <- (y1 - mu_l) / sigmae
-      nj[j] * log_c - sum(ifelse(r_scaled < 0, (p - 1) * r_scaled, p * r_scaled))
-    }, numeric(1L))
+    if (!is.null(bc)) {
+      log_den <- vapply(seq_len(MIS), function(l) {
+        mu_l <- .Call(C_qrnlmm_eval_bc, x1_vec, beta_dbl, as.double(Bgen[l, ]),
+                      cov1_bc, nc_int, bc$ops, bc$args, bc$consts)
+        r_scaled <- (y1 - mu_l) / sigmae
+        nj[j] * log_c - sum(r_scaled * (p - (r_scaled < 0)))
+      }, numeric(1L))
+    } else {
+      log_den <- vapply(seq_len(MIS), function(l) {
+        mu_l <- if (n.covar > 0L) {
+          as.numeric(nlmodel(x1, beta, Bgen[l, ], cov1))
+        } else {
+          as.numeric(nlmodel(x1, beta, Bgen[l, ]))
+        }
+        r_scaled <- (y1 - mu_l) / sigmae
+        nj[j] * log_c - sum(r_scaled * (p - (r_scaled < 0)))
+      }, numeric(1L))
+    }
 
     log_prior <- dmvnorm(x = Bgen, mean = rep(0, q), sigma = D, log = TRUE)
-    log_prop <- dmvnorm(x = Bgen, mean = E_bi, sigma = V_bi, log = TRUE)
+    log_prop <- dmvnorm(x = Bgen, mean = E_bi, sigma = V_bi_pd, log = TRUE)
     log_w <- log_den + log_prior - log_prop
 
     m_max <- max(log_w)

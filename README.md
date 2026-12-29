@@ -1,6 +1,6 @@
 # qrNLMM: Quantile Regression for Nonlinear Mixed-Effects Models
 
-`qrNLMM` fits quantile regression (QR) models for nonlinear mixed-effects models (NLMEMs) using the asymmetric Laplace distribution (ALD) and the Stochastic Approximation of the EM (SAEM) algorithm (Galarza, Castro, Louzada, and Lachos, 2020). It supports both a familiar **Pinheiro & Bates (`nlme`-style) formula interface** (including all 10 `stats::SS*` self-starting models) and the classic `exprNL` interface, along with prediction (`predict()`), information criteria (`logLik`, `AIC`, `BIC`, `extractAIC`, `nobs`), cross-platform console progress bars, and convergence diagnostics.
+`qrNLMM` fits quantile regression (QR) models for nonlinear mixed-effects models (NLMEMs) using the asymmetric Laplace distribution (ALD) and the Stochastic Approximation of the EM (SAEM) algorithm (Galarza, Castro, Louzada, and Lachos, 2020). Starting with version 4.1, nonlinear expressions are compiled to RPN bytecode and evaluated inside a zero-dependency **pure-C99 VM & SAEM engine** (`Soybean`, `MaxIter = 150`, `M = 20` runs in **~1.0 s**; `predict(..., y = ..., MC = 1000)` across 48 plots in **~0.86 s**). It supports both a familiar **Pinheiro & Bates (`nlme`-style) formula interface** (including all 10 `stats::SS*` self-starting models) and the classic `exprNL` interface, along with full S3 methods (`print`, `summary`, `coef`, `fitted`, `residuals`, `plot`, `predict`, `logLik`, `AIC`, `BIC`, `extractAIC`, `nobs`) and cross-platform console progress bars.
 
 ## Installation
 

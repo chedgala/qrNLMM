@@ -6,3 +6,6 @@
 *.Rcheck/
 CRAN-SUBMISSION
 Rplots.pdf
+src/*.o
+src/*.dll
+src/*.so

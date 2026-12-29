@@ -189,8 +189,15 @@ The second element of the list is \code{res}, a list of 13 elements detailed as
 \item{time}{processing time.}
 \item{nobs}{total number of observations.}
 \item{npar}{total number of model parameters.}
+\item{nsubj}{number of subjects/groups.}
+\item{MaxIter}{maximum number of SAEM iterations.}
+\item{M}{number of Monte Carlo draws.}
+\item{cp}{SAEM cut point.}
 
-Standard S3 methods \code{\link{predict.QRNLMM}}, \code{\link{logLik.QRNLMM}},
+Standard S3 methods \code{\link{print.QRNLMM}}, \code{\link{summary.QRNLMM}},
+\code{\link{coef.QRNLMM}}, \code{\link{fitted.QRNLMM}},
+\code{\link{residuals.QRNLMM}}, \code{\link{plot.QRNLMM}},
+\code{\link{predict.QRNLMM}}, \code{\link{logLik.QRNLMM}},
 \code{\link{AIC.QRNLMM}}, \code{\link{BIC.QRNLMM}},
 \code{\link{extractAIC.QRNLMM}}, and \code{\link{nobs.QRNLMM}} are available
 for fitted objects.

@@ -1,3 +1,5 @@
+useDynLib(qrNLMM, .registration = TRUE)
+
 export(QRNLMM)
 export(group.plot)
 export(group.lines)
@@ -11,15 +13,22 @@ S3method(BIC, QRNLMM)
 S3method(extractAIC, QRNLMM)
 S3method(logLik, QRNLMM)
 S3method(nobs, QRNLMM)
+S3method(coef, QRNLMM)
+S3method(fitted, QRNLMM)
+S3method(residuals, QRNLMM)
+S3method(print, QRNLMM)
+S3method(summary, QRNLMM)
+S3method(print, summary.QRNLMM)
+S3method(plot, QRNLMM)
 
 importFrom(ald, dALD)
-importFrom(lqr, Egig)
 importFrom(mvtnorm, rmvnorm)
 importFrom(mvtnorm, dmvnorm)
 importFrom("graphics", "abline", "axis", "lines", "matlines", "matplot",
            "matpoints", "par", "plot", "polygon", "title")
-importFrom("stats", ".getXlevels", "AIC", "BIC", "as.formula", "deriv",
-           "extractAIC", "getInitial", "logLik", "model.frame", "model.matrix",
-           "model.response", "na.omit", "nobs", "optim", "plot.ts", "pnorm",
-           "qnorm", "quantile", "runif", "smooth.spline", "terms")
+importFrom("stats", ".getXlevels", "AIC", "BIC", "as.formula", "coef", "deriv",
+           "extractAIC", "fitted", "getInitial", "logLik", "model.frame",
+           "model.matrix", "model.response", "na.omit", "nobs", "optim",
+           "plot.ts", "pnorm", "qnorm", "quantile", "residuals", "rnorm",
+           "runif", "smooth.spline", "terms")
 importFrom("utils", "head", "setTxtProgressBar", "txtProgressBar")

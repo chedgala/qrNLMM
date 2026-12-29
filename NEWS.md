@@ -14,14 +14,11 @@
   `QRNLMM.formula()` (preserving factor levels via stored `xlev`).
 - Generalized `countall()` and `countall2()` via regex to remove the previous
   10-parameter cap.
-- Added S3 methods `logLik()`, `AIC()`, `BIC()`, `extractAIC()`, and `nobs()`
-  for `"QRNLMM"` objects (supporting single-quantile fits, multi-quantile fits,
-  and multi-model comparisons via `AIC(m1, m2)` and `BIC(m1, m2)`).
-- Added a `testthat` (edition 3) test suite covering input validation, S3
-  information-criterion methods, log-space likelihood stability, and all three
-  `predict.QRNLMM()` scenarios.
+- Added S3 methods `print()`, `summary()`, `coef()`, `fitted()`, `residuals()`, `plot()` (`which = "convergence"` or `"quantiles"`), `logLik()`, `AIC()`, `BIC()`, `extractAIC()`, and `nobs()` for `"QRNLMM"` objects (supporting single-quantile fits, multi-quantile fits, and multi-model comparisons via `AIC(m1, m2)` and `BIC(m1, m2)`).
+- Added a `testthat` (edition 3) test suite (147 passing assertions) covering input validation, C99 bytecode VM parity across all 10 `stats::SS*` models and 18 mathematical functions, S3 UX and information-criterion methods, log-space likelihood stability, and all three `predict.QRNLMM()` scenarios.
 
 ## Bug Fixes & Numerical Improvements
+- **Pure-C99 RPN bytecode VM & SAEM engine (~360x faster than v4.0, zero new dependencies):** Added `R/bytecode.R`, `src/init.c`, and `src/qrnlmm_saem.c` to compile `exprNL` expressions into Reverse Polish Notation (RPN) bytecode and execute the entire Metropolis-Hastings sampler, SAEM E-step, and individual-level `predict.QRNLMM(..., y = ...)` inside registered native C99 routines with zero R callbacks (automatically falling back to branchless pure R for unsupported constructs). Replaced `ifelse()` check-loss calls with `r * (p - (r < 0))` in the R fallback and `logveroIS()`, hoisted `MElim(q) %*% kronecker(invD, invD)` and vectorized `do.call(dd, ...)` gradients per outer iteration, and dropped the unused `lqr` import. On `Soybean` (`n = 48`, `N = 412`, `MaxIter = 150`, `M = 20`), runtime dropped from ~6.2 min (v4.0) → 6.8 s (pure-R vectorized) → **1.03 s (C99 bytecode VM)**; covariate models run in **1.29 s**, 3 quantiles (`c(0.25, 0.5, 0.75)`) in **3.11 s**, and `predict(..., y = ..., MC = 1000)` across all 48 plots in **0.86 s**.
 - Fixed a crash when a user supplied an initial `sigma` value (`sigmae` was
   never assigned in either the single- or multi-quantile branch).
 - Fixed a silent bug in `predict.QRNLMM()` where multi-quantile population

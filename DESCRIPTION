@@ -8,7 +8,7 @@ Authors@R: c(
            role = c("aut", "cre"), email = "cgalarza88@gmail.com"),
     person(given = c("Victor", "H."), family = "Lachos",
            role = "aut", email = "hlachos@uconn.edu"))
-Imports: graphics, stats, utils, mvtnorm, lqr, ald
+Imports: graphics, stats, utils, mvtnorm, ald
 Suggests: testthat (>= 3.0.0)
 Config/testthat/edition: 3
 Description: Quantile regression (QR) for Nonlinear Mixed-Effects Models via
