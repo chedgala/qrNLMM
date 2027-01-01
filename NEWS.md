@@ -15,7 +15,7 @@
 - Generalized `countall()` and `countall2()` via regex to remove the previous
   10-parameter cap.
 - Added S3 methods `print()`, `summary()`, `coef()`, `fitted()`, `residuals()`, `plot()` (`which = "convergence"` or `"quantiles"`), `logLik()`, `AIC()`, `BIC()`, `extractAIC()`, and `nobs()` for `"QRNLMM"` objects (supporting single-quantile fits, multi-quantile fits, and multi-model comparisons via `AIC(m1, m2)` and `BIC(m1, m2)`).
-- Added a `testthat` (edition 3) test suite (147 passing assertions) covering input validation, C99 bytecode VM parity across all 10 `stats::SS*` models and 18 mathematical functions, S3 UX and information-criterion methods, log-space likelihood stability, and all three `predict.QRNLMM()` scenarios.
+- Added a `testthat` (edition 3) test suite (210 passing assertions) covering input validation, C99 bytecode VM parity across all 10 `stats::SS*` models and 18 mathematical functions, S3 UX and information-criterion methods, log-space likelihood stability, and all three `predict.QRNLMM()` scenarios.
 
 ## Bug Fixes & Numerical Improvements
 - **Fixed spurious `SE = 1` fallback on ill-conditioned empirical information matrices:** Replaced `sqrt(diag(tryCatch(solve(tcrossprod(V)), error = function(e) diag(npar))))` in `QSAEM_NL()` with `.compute_se_from_scores()` using column-equilibrated SVD on the score matrix `V` (avoiding squaring the condition number when random-effect variance components are small, as on `Soybean` at `p = 0.10, 0.25, 0.50`). When the score matrix is genuinely rank-deficient or singular, standard errors now return `NA_real_` with a warning instead of fabricating `1`, and multi-quantile CI plotting (`QRNLMM()` and `plot.QRNLMM(..., which = "quantiles")`) safely handles `NA` standard errors.
