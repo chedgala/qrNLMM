@@ -294,24 +294,20 @@ QRNLMM.default <- function(y, x, groups, initial, exprNL, covar = NA, p = 0.5,
     on.exit(par(op), add = TRUE)
 
     for (i in seq_len(d + 1L)) {
-      if (length(p) < 4L) {
-        ymin <- min(betas[, i], LIMSUP[i, ], LIMINF[i, ])
-        ymax <- max(betas[, i], LIMSUP[i, ], LIMINF[i, ])
-        plot(p, betas[, i],
-             ylim = c(ymin - 2 * mean(eps[, i]), ymax + 2 * mean(eps[, i])),
-             xaxt = "n", type = "n", xlab = "quantiles", ylab = labels[[i]])
-        axis(side = 1, at = p)
-        polygon(c(p, rev(p)), c(LIMSUP[i, ], rev(LIMINF[i, ])), col = "gray50", border = NA)
-        lines(p, betas[, i])
-        lines(p, LIMSUP[i, ])
-        lines(p, LIMINF[i, ])
-      } else {
-        smoothingSplineU <- smooth.spline(p, betas[, i] + z_crit * eps[, i], spar = 0.1)
-        smoothingSplineL <- smooth.spline(p, betas[, i] - z_crit * eps[, i], spar = 0.1)
+      ok <- is.finite(eps[, i]) & is.finite(betas[, i])
+      y_vals <- c(betas[is.finite(betas[, i]), i],
+                  if (any(ok)) c(LIMSUP[i, ok], LIMINF[i, ok]))
+      ymin <- if (length(y_vals) > 0L) min(y_vals) else 0
+      ymax <- if (length(y_vals) > 0L) max(y_vals) else 1
+      pad <- if (any(ok)) 2 * mean(eps[ok, i]) else 0.1 * max(1e-6, ymax - ymin)
+
+      if (sum(ok) >= 4L) {
+        smoothingSplineU <- smooth.spline(p[ok], betas[ok, i] + z_crit * eps[ok, i], spar = 0.1)
+        smoothingSplineL <- smooth.spline(p[ok], betas[ok, i] - z_crit * eps[ok, i], spar = 0.1)
+        y_lo <- min(ymin, smoothingSplineL$y) - pad
+        y_hi <- max(ymax, smoothingSplineU$y) + pad
         plot(p, betas[, i], type = "n", xaxt = "n", xlab = "quantiles", lwd = 2,
-             ylim = c(min(smoothingSplineL$y) - 2 * mean(eps[, i]),
-                      max(smoothingSplineU$y) + 2 * mean(eps[, i])),
-             ylab = labels[[i]])
+             ylim = c(y_lo, y_hi), ylab = labels[[i]])
         axis(side = 1, at = p)
         polygon(c(smoothingSplineL$x, rev(smoothingSplineU$x)),
                 c(smoothingSplineU$y, rev(smoothingSplineL$y)),
@@ -319,6 +315,17 @@ QRNLMM.default <- function(y, x, groups, initial, exprNL, covar = NA, p = 0.5,
         lines(p, betas[, i], type = "l", lwd = 1)
         lines(smoothingSplineU, lwd = 1)
         lines(smoothingSplineL, lwd = 1)
+      } else {
+        plot(p, betas[, i],
+             ylim = c(ymin - pad, ymax + pad),
+             xaxt = "n", type = "n", xlab = "quantiles", ylab = labels[[i]])
+        axis(side = 1, at = p)
+        if (sum(ok) >= 2L) {
+          polygon(c(p[ok], rev(p[ok])), c(LIMSUP[i, ok], rev(LIMINF[i, ok])), col = "gray50", border = NA)
+          lines(p[ok], LIMSUP[i, ok])
+          lines(p[ok], LIMINF[i, ok])
+        }
+        lines(p, betas[, i])
       }
     }
     title(paste0("Point estimates and ", CI, "% CI for model parameters"), outer = TRUE)

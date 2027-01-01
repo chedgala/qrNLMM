@@ -136,9 +136,11 @@ test_that("QRNLMM.formula matches QRNLMM.default and supports covariates, SSlogi
   y_ss <- stats::SSlogis(t_ss, 10, 3, 0.7) + rnorm(length(t_ss), 0, 0.2)
   df_ss <- data.frame(y = y_ss, t = t_ss, id = id_ss)
   set.seed(10)
-  m_ss <- QRNLMM(y ~ SSlogis(t, Asym, xmid, scal), data = df_ss,
-                 fixed = Asym + xmid + scal ~ 1, random = Asym ~ 1 | id,
-                 Psi = 0.1, MaxIter = 2, M = 3, show.convergence = FALSE, verbose = FALSE)
+  m_ss <- suppressWarnings(
+    QRNLMM(y ~ SSlogis(t, Asym, xmid, scal), data = df_ss,
+           fixed = Asym + xmid + scal ~ 1, random = Asym ~ 1 | id,
+           Psi = 0.1, MaxIter = 2, M = 3, show.convergence = FALSE, verbose = FALSE)
+  )
   expect_s3_class(m_ss, "QRNLMM")
   expect_equal(rownames(m_ss$res$table), c("Asym", "xmid", "scal"))
   expect_true(all(is.finite(m_ss$res$beta)))

@@ -2,7 +2,7 @@ Package: qrNLMM
 Type: Package
 Title: Quantile Regression for Nonlinear Mixed-Effects Models
 Version: 4.1
-Date: 2026-12-29
+Date: 2026-12-31
 Authors@R: c(
     person(given = c("Christian", "E."), family = "Galarza",
            role = c("aut", "cre"), email = "cgalarza88@gmail.com"),

@@ -298,24 +298,20 @@ plot.QRNLMM <- function(x, which = c("convergence", "quantiles"), CI = 95, ...) 
       on.exit(par(op), add = TRUE)
 
       for (i in seq_len(d + 1L)) {
-        if (length(ps) < 4L) {
-          ymin <- min(betas[, i], LIMSUP[i, ], LIMINF[i, ])
-          ymax <- max(betas[, i], LIMSUP[i, ], LIMINF[i, ])
-          plot(ps, betas[, i],
-               ylim = c(ymin - 2 * mean(eps[, i]), ymax + 2 * mean(eps[, i])),
-               xaxt = "n", type = "n", xlab = "quantiles", ylab = labels[[i]])
-          axis(side = 1, at = ps)
-          polygon(c(ps, rev(ps)), c(LIMSUP[i, ], rev(LIMINF[i, ])), col = "gray50", border = NA)
-          lines(ps, betas[, i])
-          lines(ps, LIMSUP[i, ])
-          lines(ps, LIMINF[i, ])
-        } else {
-          smoothingSplineU <- smooth.spline(ps, betas[, i] + z_crit * eps[, i], spar = 0.1)
-          smoothingSplineL <- smooth.spline(ps, betas[, i] - z_crit * eps[, i], spar = 0.1)
+        ok <- is.finite(eps[, i]) & is.finite(betas[, i])
+        y_vals <- c(betas[is.finite(betas[, i]), i],
+                    if (any(ok)) c(LIMSUP[i, ok], LIMINF[i, ok]))
+        ymin <- if (length(y_vals) > 0L) min(y_vals) else 0
+        ymax <- if (length(y_vals) > 0L) max(y_vals) else 1
+        pad <- if (any(ok)) 2 * mean(eps[ok, i]) else 0.1 * max(1e-6, ymax - ymin)
+
+        if (sum(ok) >= 4L) {
+          smoothingSplineU <- smooth.spline(ps[ok], betas[ok, i] + z_crit * eps[ok, i], spar = 0.1)
+          smoothingSplineL <- smooth.spline(ps[ok], betas[ok, i] - z_crit * eps[ok, i], spar = 0.1)
+          y_lo <- min(ymin, smoothingSplineL$y) - pad
+          y_hi <- max(ymax, smoothingSplineU$y) + pad
           plot(ps, betas[, i], type = "n", xaxt = "n", xlab = "quantiles", lwd = 2,
-               ylim = c(min(smoothingSplineL$y) - 2 * mean(eps[, i]),
-                        max(smoothingSplineU$y) + 2 * mean(eps[, i])),
-               ylab = labels[[i]])
+               ylim = c(y_lo, y_hi), ylab = labels[[i]])
           axis(side = 1, at = ps)
           polygon(c(smoothingSplineL$x, rev(smoothingSplineU$x)),
                   c(smoothingSplineU$y, rev(smoothingSplineL$y)),
@@ -323,6 +319,17 @@ plot.QRNLMM <- function(x, which = c("convergence", "quantiles"), CI = 95, ...) 
           lines(ps, betas[, i], type = "l", lwd = 1)
           lines(smoothingSplineU, lwd = 1)
           lines(smoothingSplineL, lwd = 1)
+        } else {
+          plot(ps, betas[, i],
+               ylim = c(ymin - pad, ymax + pad),
+               xaxt = "n", type = "n", xlab = "quantiles", ylab = labels[[i]])
+          axis(side = 1, at = ps)
+          if (sum(ok) >= 2L) {
+            polygon(c(ps[ok], rev(ps[ok])), c(LIMSUP[i, ok], rev(LIMINF[i, ok])), col = "gray50", border = NA)
+            lines(ps[ok], LIMSUP[i, ok])
+            lines(ps[ok], LIMINF[i, ok])
+          }
+          lines(ps, betas[, i])
         }
       }
       title(paste0("Point estimates and ", CI, "% CI for model parameters"), outer = TRUE)

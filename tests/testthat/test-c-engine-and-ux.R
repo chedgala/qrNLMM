@@ -217,3 +217,94 @@ test_that("Gradient bytecode matches stats::deriv across all 10 SS* models and n
   expect_equal(fit2$res$n.chains, 3L)
   expect_true(is.finite(fit2$res$loglik))
 })
+
+test_that("Column-equilibrated SVD SE computation handles scaling, Soybean p=0.50, and singular fits", {
+  se_fn <- qrNLMM:::.compute_se_from_scores
+
+  # 1. Exact parity with solve(crossprod(V)) on a well-conditioned matrix
+  set.seed(42)
+  V_ok <- matrix(rnorm(60 * 4), nrow = 60, ncol = 4)
+  ref_se <- sqrt(diag(solve(crossprod(V_ok))))
+  expect_equal(se_fn(V_ok), ref_se, tolerance = 1e-12)
+
+  # 2. Badly scaled columns where crossprod(V) is computationally singular
+  scales <- c(1, 1, 1e4, 1e9)
+  V_bad <- sweep(V_ok, 2L, scales, "*")
+  expect_error(solve(crossprod(V_bad)))
+  expect_equal(se_fn(V_bad), ref_se / scales, tolerance = 1e-10)
+
+  # 3. Genuinely singular / invalid matrices return NA_real_ (never 1)
+  expect_true(all(is.na(se_fn(V_ok[1:3, , drop = FALSE]))))
+  V_zero <- V_ok; V_zero[, 2L] <- 0
+  expect_true(all(is.na(se_fn(V_zero))))
+  V_col <- cbind(V_ok[, 1:3], 2 * V_ok[, 1L])
+  expect_true(all(is.na(se_fn(V_col))))
+  V_inf <- V_ok; V_inf[1L, 1L] <- Inf
+  expect_true(all(is.na(se_fn(V_inf))))
+
+  # 4. Soybean p = 0.50 (both unadjusted and with Variety covariate) yields real SEs, not 1
+  data(Soybean, package = "qrNLMM")
+  set.seed(123)
+  fit_sb <- QRNLMM(
+    weight ~ SSlogis(Time, Asym, xmid, scal),
+    data = Soybean,
+    fixed = Asym + xmid + scal ~ 1,
+    random = Asym + xmid + scal ~ 1 | Plot,
+    p = 0.50, MaxIter = 120, M = 10,
+    show.convergence = FALSE, verbose = FALSE
+  )
+  expect_true(all(is.finite(fit_sb$res$SE) & fit_sb$res$SE > 0))
+  expect_false(any(fit_sb$res$SE == 1))
+  expect_true(all(fit_sb$res$SE[1:3] > 0.05 & fit_sb$res$SE[1:3] < 5.0))
+
+  set.seed(123)
+  fit_cov <- QRNLMM(
+    weight ~ Asym / (1 + exp((xmid - Time) / scal)),
+    data = Soybean,
+    fixed = list(Asym ~ Variety, xmid + scal ~ 1),
+    random = Asym + xmid + scal ~ 1 | Plot,
+    start = c(18, 3, 54, 8),
+    p = 0.50, MaxIter = 120, M = 10,
+    show.convergence = FALSE, verbose = FALSE
+  )
+  expect_true(all(is.finite(fit_cov$res$SE) & fit_cov$res$SE > 0))
+  expect_false(any(fit_cov$res$SE == 1))
+
+  # 5. Rank-deficient fit (n = 4 < npar = 10) warns and returns NA SEs cleanly
+  sub4 <- Soybean[Soybean$Plot %in% levels(Soybean$Plot)[1:4], ]
+  sub4$Plot <- droplevels(sub4$Plot)
+  expect_warning(
+    fit_sing <- QRNLMM(
+      weight ~ SSlogis(Time, Asym, xmid, scal),
+      data = sub4,
+      fixed = Asym + xmid + scal ~ 1,
+      random = Asym + xmid + scal ~ 1 | Plot,
+      p = 0.50, MaxIter = 5, M = 5,
+      show.convergence = FALSE, verbose = FALSE
+    ),
+    "standard errors"
+  )
+  expect_true(all(is.na(fit_sing$res$SE)))
+  expect_output(print(fit_sing), "Quantile Regression")
+  expect_output(print(summary(fit_sing)), "NA")
+
+  pdf_file <- tempfile(fileext = ".pdf")
+  grDevices::pdf(pdf_file)
+  on.exit({
+    if (grDevices::dev.cur() > 1L) grDevices::dev.off()
+    unlink(pdf_file)
+  }, add = TRUE)
+  suppressWarnings(expect_warning(
+    mm_sing <- QRNLMM(
+      weight ~ SSlogis(Time, Asym, xmid, scal),
+      data = sub4,
+      fixed = Asym + xmid + scal ~ 1,
+      random = Asym + xmid + scal ~ 1 | Plot,
+      p = c(0.25, 0.50, 0.75), MaxIter = 5, M = 5,
+      show.convergence = FALSE, verbose = FALSE
+    ),
+    "standard errors"
+  ))
+  expect_true(all(is.na(mm_sing[[1]]$res$SE)))
+  expect_invisible(plot(mm_sing, which = "quantiles"))
+})

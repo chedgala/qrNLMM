@@ -2,6 +2,29 @@
 # QUANTILE REGRESSION FOR NONLINEAR MIXED MODEL (C99 SAEM-MCMC + VM)
 ####################################################################
 
+.compute_se_from_scores <- function(V, tol = 1e-12) {
+  V <- as.matrix(V)
+  n <- nrow(V)
+  k <- ncol(V)
+  if (k == 0L || n < k || any(!is.finite(V))) {
+    return(rep(NA_real_, k))
+  }
+  col_norm <- sqrt(colSums(V * V))
+  if (any(!is.finite(col_norm)) || any(col_norm <= 0)) {
+    return(rep(NA_real_, k))
+  }
+  W <- sweep(V, 2L, col_norm, "/")
+  sv <- tryCatch(svd(W, nu = 0L, nv = k), error = function(e) NULL)
+  if (is.null(sv) || length(sv$d) < k || any(!is.finite(sv$d)) ||
+      sv$d[1L] <= 0 || sv$d[k] <= tol * sv$d[1L]) {
+    return(rep(NA_real_, k))
+  }
+  V_scaled <- sweep(sv$v, 2L, sv$d, "/")
+  se <- sqrt(rowSums(V_scaled * V_scaled)) / col_norm
+  se[!is.finite(se)] <- NA_real_
+  se
+}
+
 .apply_sa_floor_nlmm <- function(D_new, D_prev, alpha = 0.95) {
   D_new <- 0.5 * (as.matrix(D_new) + t(as.matrix(D_new)))
   q <- nrow(D_new)
@@ -197,7 +220,6 @@ QSAEM_NL <- function(y, x, nj, initial, exprNL, covar = NA, p = 0.5,
       sumD <- step$sumD
       sumb1 <- step$sumb1
       sumb2 <- step$sumb2
-      IE <- tcrossprod(SAEM_VGi_c)
     } else {
       psi <- tp2 / (4 * sigmae)
       inv_psi <- 1 / psi
@@ -268,7 +290,6 @@ QSAEM_NL <- function(y, x, nj, initial, exprNL, covar = NA, p = 0.5,
         sumb1 <- sumb1 + VGi_j[seq_len(d)]
         sumb2 <- sumb2 + Hb_j
       }
-      IE <- crossprod(SAEM_VGi)
     }
 
     ssumb2 <- tryCatch(
@@ -284,7 +305,7 @@ QSAEM_NL <- function(y, x, nj, initial, exprNL, covar = NA, p = 0.5,
     D <- if (count <= K1_sa) .apply_sa_floor_nlmm(D_em, D_prev, alpha = 0.95) else D_em
     storage.mode(D) <- "double"
     sigmae <- as.double(sumsig / (3 * N * tp2))
-    EP <- sqrt(diag(tryCatch(solve(IE), error = function(e) diag(npar))))
+    EP <- .compute_se_from_scores(if (use_c) t(SAEM_VGi_c) else SAEM_VGi)
     EPV[, count] <- EP
 
     param <- teta
@@ -296,6 +317,13 @@ QSAEM_NL <- function(y, x, nj, initial, exprNL, covar = NA, p = 0.5,
     if (!is.null(pb)) setTxtProgressBar(pb, count)
 
     if (count >= min_stop_iter && critval >= 3L) break
+  }
+
+  if (any(!is.finite(EP))) {
+    warning(
+      "Empirical information matrix is singular or ill-conditioned; standard errors could not be computed and are returned as NA.",
+      call. = FALSE
+    )
   }
 
   # Heavy-tailed multivariate t5 importance sampling in pure C99 (MIS = 2000)
